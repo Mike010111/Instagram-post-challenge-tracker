@@ -1,9 +1,3 @@
-const API_BASE_URL = window.APP_CONFIG.apiBaseUrl;
-
-// Бесплатный инстанс Render засыпает, и первый ответ может идти до минуты
-const WAKE_UP_HINT_DELAY_MS = 5000;
-const NETWORK_RETRY_DELAY_MS = 3000;
-
 const nodes = {
   followers: document.getElementById("followers"),
   followersGrowth: document.getElementById("followers-growth"),
@@ -94,30 +88,14 @@ async function fetchStats(url) {
   return data;
 }
 
-async function fetchStatsWithRetry(url) {
-  try {
-    return await fetchStats(url);
-  } catch (error) {
-    // Повторяем только сетевой сбой: fetch бросает TypeError, а HTTP-ошибки приходят объектом со статусом
-    if (!(error instanceof TypeError)) throw error;
-    await new Promise((resolve) => setTimeout(resolve, NETWORK_RETRY_DELAY_MS));
-    return fetchStats(url);
-  }
-}
-
 async function loadData() {
   nodes.motivation.classList.remove("error");
   nodes.motivation.textContent = "Обновляю данные...";
-  const wakeUpHintTimer = setTimeout(() => {
-    nodes.motivation.textContent = "Сервер просыпается, это может занять до минуты...";
-  }, WAKE_UP_HINT_DELAY_MS);
   try {
-    const data = await fetchStatsWithRetry(`${API_BASE_URL}/api/instagram-stats`);
+    const data = await fetchStats("/api/instagram-stats");
     updateUI(data);
   } catch (error) {
     setError(`Не получилось обновить данные: ${error.message}`);
-  } finally {
-    clearTimeout(wakeUpHintTimer);
   }
 }
 
@@ -155,7 +133,6 @@ function setModalLock(lock) {
 }
 
 function setModalState(state, errorMessage = "") {
-  // Повторная ошибка – только анимация
   if (currentModalState === "error" && state === "error") {
     modalNodes.title.textContent = errorMessage || "Доступ запрещен. Попробуйте еще раз:";
     modalNodes.input.value = "";
@@ -221,28 +198,25 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Основной обработчик Enter
 modalNodes.input.addEventListener("keydown", async (e) => {
   if (e.key !== "Enter") return;
 
   const secret = modalNodes.input.value.trim();
   if (!secret) return;
 
-  // --- Фаза 1: проверка секрета (со спиннером) ---
   setSpinner(true);
   setModalLock(true);
   modalNodes.input.disabled = true;
 
   try {
-    const checkRes = await fetch(`${API_BASE_URL}/api/check-secret?secret=${encodeURIComponent(secret)}`);
+    const checkRes = await fetch(`/api/check-secret?secret=${encodeURIComponent(secret)}`);
     if (!checkRes.ok) {
       throw { status: checkRes.status, message: "Доступ запрещен. Вы не админ!" };
     }
 
     setModalState("loading");
 
-    // --- Фаза 2: запуск обновления данных (без спиннера) ---
-    const dataUrl = `${API_BASE_URL}/api/instagram-stats?force=true&secret=${encodeURIComponent(secret)}`;
+    const dataUrl = `/api/instagram-stats?force=true&secret=${encodeURIComponent(secret)}`;
     const data = await fetchStats(dataUrl);
     updateUI(data);
 
@@ -255,12 +229,10 @@ modalNodes.input.addEventListener("keydown", async (e) => {
   }
 });
 
-// Сброс красной обводки при вводе
 modalNodes.input.addEventListener("input", () => {
   modalNodes.input.classList.remove("error-shake");
 });
 
 nodes.refreshButton.addEventListener("click", openModal);
 
-// Первичная загрузка
 loadData();

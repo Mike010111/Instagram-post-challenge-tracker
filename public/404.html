@@ -4,14 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>404 · Страница не найдена</title>
-  <!-- Pages отдаёт эту страницу на любом вложенном пути, поэтому пути считаем от корня сайта. __BASE_PATH__ подставляет workflow -->
-  <base href="__BASE_PATH__/" />
   <meta name="theme-color" content="#0e0d12" />
-  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@500;600;700;800;900&family=Playfair+Display:ital,wght@1,500;1,600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
   <style>
     .error-page {
       min-height: 100vh;
@@ -109,11 +107,11 @@
   <main class="error-container">
     <p class="error-code">404</p>
     <div class="error-img-wrap">
-      <img src="images/error.png" alt="Иллюстрация страницы не найдена" class="error-img" />
+      <img src="/images/error.png" alt="Иллюстрация страницы не найдена" class="error-img" />
     </div>
     <h1 class="error-title">Упс... Походу, что-то упало</h1>
     <p class="error-note">[ этой страницы тут нет, но трекер на месте ]</p>
-    <a class="error-back-link" href="./">На главную</a>
+    <a class="error-back-link" href="/">На главную</a>
   </main>
 </body>
 </html>
