@@ -1,27 +1,25 @@
 :root {
-  --bg: #0c0b10;
-  --surface: rgba(23, 20, 31, 0.84);
-  --surface-elevated: rgba(30, 25, 41, 0.88);
-  --surface-hover: rgba(34, 28, 46, 0.92);
-  --border: rgba(244, 167, 205, 0.14);
-  --border-strong: rgba(229, 99, 171, 0.36);
+  --bg: #0c0a12;
+  --surface: rgba(20, 16, 29, 0.72);
+  --surface-elevated: rgba(25, 19, 36, 0.78);
+  --surface-hover: rgba(31, 24, 44, 0.84);
+  --border: rgba(244, 167, 205, 0.15);
+  --border-strong: rgba(229, 99, 171, 0.38);
 
   --text: #f8f4f7;
-  --muted: #bcabbb;
-  --subtle: #a492a2;
+  --muted: #c2b0c1;
+  --subtle: #ab97aa;
 
   --pink: #e563ab;
   --pink-bright: #f490c7;
+  --pink-frame: #f298c8;
   --pink-soft: #fad2e8;
   --pink-deep: #c9468e;
-  --pink-tint: rgba(229, 99, 171, 0.15);
-  --ring-track: rgba(244, 167, 205, 0.12);
-
-  --paper: #faf7fa;
-  --paper-ink: #18131e;
+  --pink-tint: rgba(229, 99, 171, 0.16);
+  --ring-track: rgba(244, 167, 205, 0.14);
 
   --danger: #ff6b81;
-  --danger-bg: #2a141d;
+  --danger-bg: rgba(48, 18, 30, 0.78);
   --danger-text: #ffd4dc;
 
   --radius-card: 18px;
@@ -53,7 +51,7 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--font-main);
-  background: linear-gradient(148deg, #130e1c 0%, #0c0b10 46%, #140d17 100%);
+  background: var(--bg);
   color: var(--text);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -61,7 +59,7 @@ body {
   overflow-x: hidden;
 }
 
-/* --- Animated Ambient Studio Backdrop --- */
+/* --- Animated Gradient Studio Backdrop --- */
 .ambient-bg {
   position: fixed;
   inset: 0;
@@ -70,96 +68,135 @@ body {
   z-index: 0;
 }
 
+.ambient-base {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    125deg,
+    #110a1c 0%,
+    #251034 22%,
+    #130b1f 44%,
+    #35122e 68%,
+    #180d26 85%,
+    #110a1c 100%
+  );
+  background-size: 260% 260%;
+  animation: gradientFlow 16s ease-in-out infinite;
+}
+
 .ambient-orb {
   position: absolute;
   border-radius: 50%;
+  filter: blur(64px);
   will-change: transform, opacity;
 }
 
 .ambient-orb--violet {
-  top: -22%;
-  left: -14%;
-  width: min(72vw, 820px);
-  height: min(72vw, 820px);
-  background: radial-gradient(
-    circle at center,
-    rgba(150, 66, 224, 0.28) 0%,
-    rgba(128, 52, 198, 0.11) 40%,
-    transparent 70%
-  );
-  animation: driftViolet 22s ease-in-out infinite alternate;
-}
-
-.ambient-orb--pink {
-  top: -16%;
-  right: -12%;
+  top: -12%;
+  left: -8%;
   width: min(64vw, 760px);
   height: min(64vw, 760px);
   background: radial-gradient(
     circle at center,
-    rgba(229, 99, 171, 0.26) 0%,
-    rgba(229, 99, 171, 0.09) 42%,
-    transparent 70%
+    rgba(146, 58, 224, 0.42) 0%,
+    rgba(112, 42, 192, 0.16) 48%,
+    transparent 74%
   );
-  animation: driftPink 19s ease-in-out infinite alternate;
+  animation: driftViolet 15s ease-in-out infinite alternate;
+}
+
+.ambient-orb--pink {
+  top: 4%;
+  right: -10%;
+  width: min(58vw, 680px);
+  height: min(58vw, 680px);
+  background: radial-gradient(
+    circle at center,
+    rgba(229, 99, 171, 0.36) 0%,
+    rgba(204, 67, 143, 0.14) 48%,
+    transparent 74%
+  );
+  animation: driftPink 13s ease-in-out infinite alternate;
 }
 
 .ambient-orb--rose {
-  bottom: -28%;
-  left: 22%;
-  width: min(68vw, 820px);
-  height: min(56vw, 660px);
+  bottom: -22%;
+  left: 18%;
+  width: min(64vw, 780px);
+  height: min(52vw, 600px);
   background: radial-gradient(
     circle at center,
-    rgba(198, 72, 156, 0.18) 0%,
-    rgba(146, 56, 186, 0.07) 45%,
-    transparent 72%
+    rgba(188, 58, 146, 0.3) 0%,
+    rgba(128, 44, 178, 0.12) 50%,
+    transparent 74%
   );
-  animation: driftRose 26s ease-in-out infinite alternate;
+  animation: driftRose 18s ease-in-out infinite alternate;
+}
+
+.ambient-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 80% 75% at 50% 42%,
+    transparent 24%,
+    rgba(8, 6, 13, 0.56) 100%
+  );
+}
+
+@keyframes gradientFlow {
+  0% {
+    background-position: 0% 40%;
+  }
+  50% {
+    background-position: 100% 60%;
+  }
+  100% {
+    background-position: 0% 40%;
+  }
 }
 
 @keyframes driftViolet {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.92;
+    opacity: 0.85;
   }
   50% {
-    transform: translate3d(7%, 5%, 0) scale(1.08);
+    transform: translate3d(16%, 10%, 0) scale(1.12);
     opacity: 1;
   }
   100% {
-    transform: translate3d(3%, 11%, 0) scale(0.96);
-    opacity: 0.85;
+    transform: translate3d(6%, 22%, 0) scale(0.95);
+    opacity: 0.8;
   }
 }
 
 @keyframes driftPink {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.9;
+    opacity: 0.84;
   }
   50% {
-    transform: translate3d(-6%, 8%, 0) scale(1.09);
+    transform: translate3d(-14%, 14%, 0) scale(1.14);
     opacity: 1;
   }
   100% {
-    transform: translate3d(-11%, 3%, 0) scale(0.95);
-    opacity: 0.84;
+    transform: translate3d(-22%, -4%, 0) scale(0.94);
+    opacity: 0.8;
   }
 }
 
 @keyframes driftRose {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.82;
+    opacity: 0.78;
   }
   50% {
-    transform: translate3d(-6%, -7%, 0) scale(1.1);
+    transform: translate3d(8%, -16%, 0) scale(1.12);
     opacity: 1;
   }
   100% {
-    transform: translate3d(8%, -4%, 0) scale(0.96);
-    opacity: 0.86;
+    transform: translate3d(-4%, -22%, 0) scale(0.96);
+    opacity: 0.82;
   }
 }
 
@@ -297,51 +334,42 @@ body {
   color: var(--muted);
 }
 
-/* --- Signature Pinned Paper Note --- */
-.paper-note-wrap {
+/* --- Signature Pink-Framed Motivation Block --- */
+.motivation-frame {
   position: relative;
-  padding-top: 8px;
-}
-
-.paperclip {
-  position: absolute;
-  top: -7px;
-  right: 20px;
-  width: 38px;
-  height: 38px;
-  z-index: 2;
-  pointer-events: none;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.34));
 }
 
 .motivation {
   margin: 0;
-  padding: 15px 56px 15px 22px;
-  background: var(--paper);
-  color: var(--paper-ink);
+  padding: 18px 26px;
+  background: rgba(16, 12, 24, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text);
+  border: 2px solid rgba(242, 152, 200, 0.82);
+  border-radius: 22px 18px 24px 19px / 18px 23px 17px 22px;
   font-family: var(--font-main);
   font-weight: 500;
   font-size: clamp(0.98rem, 2vw, 1.08rem);
-  line-height: 1.45;
-  border-radius: 4px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
-  transition: background-color 0.25s ease, color 0.25s ease;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
 .motivation.error {
   background: var(--danger-bg);
   color: var(--danger-text);
-  border: 1px solid rgba(255, 107, 129, 0.45);
+  border-color: rgba(255, 107, 129, 0.72);
   font-weight: 600;
   font-size: 0.96rem;
-  border-radius: var(--radius-sm);
 }
 
 /* --- Cards --- */
 .card {
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   padding: 22px;
@@ -366,7 +394,7 @@ body {
   gap: 14px;
   padding: 24px 24px 28px;
   background: var(--surface-elevated);
-  border-color: rgba(229, 99, 171, 0.24);
+  border-color: rgba(229, 99, 171, 0.26);
 }
 
 .progress-header {
@@ -893,13 +921,7 @@ body {
   }
 
   .motivation {
-    padding: 13px 44px 13px 16px;
-  }
-
-  .paperclip {
-    right: 10px;
-    width: 34px;
-    height: 34px;
+    padding: 15px 18px;
   }
 
   .card {
