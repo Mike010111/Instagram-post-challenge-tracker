@@ -334,35 +334,62 @@ body {
   color: var(--muted);
 }
 
-/* --- Signature Pink-Framed Motivation Block --- */
+/* --- Signature Hand-Drawn Pink-Framed Motivation Block --- */
 .motivation-frame {
   position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 76px;
+}
+
+.motivation-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.motivation-svg--mobile {
+  display: none;
+}
+
+.motivation-outline {
+  fill: rgba(14, 10, 22, 0.54);
+  stroke: var(--pink-frame);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.25s ease, fill 0.25s ease;
 }
 
 .motivation {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   margin: 0;
-  padding: 18px 26px;
-  background: rgba(16, 12, 24, 0.56);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: 22px 36px;
   color: var(--text);
-  border: 2px solid rgba(242, 152, 200, 0.82);
-  border-radius: 22px 18px 24px 19px / 18px 23px 17px 22px;
   font-family: var(--font-main);
   font-weight: 500;
   font-size: clamp(0.98rem, 2vw, 1.08rem);
   line-height: 1.5;
   text-align: center;
   text-wrap: balance;
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  transition: color 0.25s ease;
 }
 
 .motivation.error {
-  background: var(--danger-bg);
   color: var(--danger-text);
-  border-color: rgba(255, 107, 129, 0.72);
   font-weight: 600;
   font-size: 0.96rem;
+}
+
+.motivation-frame:has(.motivation.error) .motivation-outline {
+  fill: var(--danger-bg);
+  stroke: var(--danger);
 }
 
 /* --- Cards --- */
@@ -920,8 +947,20 @@ body {
     gap: 10px;
   }
 
+  .motivation-frame {
+    min-height: 84px;
+  }
+
+  .motivation-svg--desktop {
+    display: none;
+  }
+
+  .motivation-svg--mobile {
+    display: block;
+  }
+
   .motivation {
-    padding: 15px 18px;
+    padding: 20px 24px;
   }
 
   .card {
