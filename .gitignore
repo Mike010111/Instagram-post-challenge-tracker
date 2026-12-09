@@ -1,24 +1,19 @@
-# Dependencies
-node_modules/
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-*.log
+# Maven
+target/
 
 # Environment variables / secrets
 .env
 .env.*
 !.env.example
 
+# Logs
+*.log
+
 # OS / editor junk
 .DS_Store
 .vscode/
 .idea/
+*.iml
 
-# Optional: runtime artifacts
-dist/
-build/
-coverage/
+# Local design references
+inspiration/

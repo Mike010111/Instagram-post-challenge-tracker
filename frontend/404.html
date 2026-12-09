@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 · Страница не найдена</title>
+  <!-- Pages отдаёт эту страницу на любом вложенном пути, поэтому пути считаем от корня сайта. __BASE_PATH__ подставляет workflow -->
+  <base href="__BASE_PATH__/" />
+  <meta name="theme-color" content="#0e0d12" />
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@500;600;700;800;900&family=Playfair+Display:ital,wght@1,500;1,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .error-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .error-container {
+      position: relative;
+      z-index: 1;
+      background: var(--surface-elevated);
+      border: 1px solid rgba(229, 99, 171, 0.24);
+      width: min(560px, 92vw);
+      padding: 36px 32px;
+      border-radius: 24px;
+      text-align: center;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.48);
+    }
+
+    .error-code {
+      margin: 0 0 18px;
+      font-family: var(--font-display);
+      font-size: clamp(2.8rem, 8vw, 4rem);
+      font-weight: 900;
+      color: var(--pink);
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+
+    .error-img-wrap {
+      margin: 0 auto 24px;
+      max-width: 400px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .error-img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .error-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.35rem, 4vw, 1.85rem);
+      font-weight: 800;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .error-note {
+      margin: 10px 0 24px;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 1.02rem;
+      color: var(--muted);
+    }
+
+    .error-back-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 24px;
+      border-radius: var(--radius-pill);
+      background: var(--pink);
+      color: #160c14;
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-decoration: none;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.34);
+      transition: transform 0.2s var(--ease-out), background-color 0.2s ease;
+    }
+
+    .error-back-link:hover {
+      background: var(--pink-bright);
+      transform: translateY(-1px);
+    }
+
+    .error-back-link:focus-visible {
+      outline: 2px solid var(--pink-soft);
+      outline-offset: 3px;
+    }
+  </style>
+</head>
+<body class="error-page">
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <main class="error-container">
+    <p class="error-code">404</p>
+    <div class="error-img-wrap">
+      <img src="images/error.png" alt="Иллюстрация страницы не найдена" class="error-img" />
+    </div>
+    <h1 class="error-title">Упс... Походу, что-то упало</h1>
+    <p class="error-note">[ этой страницы тут нет, но трекер на месте ]</p>
+    <a class="error-back-link" href="./">На главную</a>
+  </main>
+</body>
+</html>

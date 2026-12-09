@@ -1,3 +1,9 @@
+const API_BASE_URL = window.APP_CONFIG.apiBaseUrl;
+
+// Бесплатный инстанс Render засыпает, и первый ответ может идти до минуты
+const WAKE_UP_HINT_DELAY_MS = 5000;
+const NETWORK_RETRY_DELAY_MS = 3000;
+
 const nodes = {
   followers: document.getElementById("followers"),
   followersGrowth: document.getElementById("followers-growth"),
@@ -7,6 +13,7 @@ const nodes = {
   avgCurrent: document.getElementById("avg-current"),
   avgRequired: document.getElementById("avg-required"),
   postedThisYear: document.getElementById("posted-this-year"),
+  progressPercent: document.getElementById("progress-percent"),
   motivation: document.getElementById("motivation"),
   updatedAt: document.getElementById("updated-at"),
   refreshButton: document.getElementById("refresh-button"),
@@ -17,7 +24,7 @@ let lastFetchTimestamp = 0;
 let isModalLocked = false;
 let currentModalState = null;
 
-const ringRadius = 64;
+const ringRadius = Number(nodes.ring.getAttribute("r")) || 88;
 const ringLength = 2 * Math.PI * ringRadius;
 nodes.ring.style.strokeDasharray = `${ringLength}`;
 nodes.ring.style.strokeDashoffset = `${ringLength}`;
@@ -39,17 +46,20 @@ function formatAvg(value) {
   });
 }
 
-function ringColor(progressPercent) {
-  if (progressPercent < 35) return "#f05b49";
-  if (progressPercent < 70) return "#f18d2e";
-  return "#2ca17c";
+function formatPercent(value) {
+  const rounded = Math.round(Number(value) * 10) / 10;
+  return Number.isInteger(rounded)
+    ? `${rounded}%`
+    : `${rounded.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%`;
 }
 
 function applyRing(progressPercent) {
-  const clamped = Math.max(0, Math.min(100, progressPercent));
+  const clamped = Math.max(0, Math.min(100, Number(progressPercent) || 0));
   const offset = ringLength * (1 - clamped / 100);
   nodes.ring.style.strokeDashoffset = String(offset);
-  nodes.ring.style.stroke = ringColor(clamped);
+  if (nodes.progressPercent) {
+    nodes.progressPercent.textContent = formatPercent(clamped);
+  }
 }
 
 function setError(message) {
@@ -60,6 +70,7 @@ function setError(message) {
 function updateUI(data) {
   nodes.followers.textContent = formatInt(data.currentFollowers);
   nodes.followersGrowth.textContent = formatSignedInt(data.followersGrowth);
+  nodes.followersGrowth.classList.toggle("is-positive", data.followersGrowth > 0);
   nodes.posts.textContent = formatInt(data.currentPosts);
   nodes.remaining.textContent = formatInt(data.remainingPosts);
   nodes.daysRemaining.textContent = formatInt(data.daysRemainingInclusive);
@@ -67,8 +78,8 @@ function updateUI(data) {
   nodes.avgRequired.textContent = `${formatAvg(data.requiredAvgPostsPerDay)} / день`;
   nodes.postedThisYear.textContent = formatInt(data.postedThisYear);
   nodes.motivation.textContent = data.motivation;
-  nodes.updatedAt.textContent = `Обновлено: ${new Date(data.lastUpdatedAt).toLocaleString("ru-RU", {timeZone: "Europe/Belgrade",})}`;
-  
+  nodes.updatedAt.textContent = `Обновлено: ${new Date(data.lastUpdatedAt).toLocaleString("ru-RU", { timeZone: "Europe/Belgrade" })}`;
+
   lastFetchTimestamp = new Date(data.lastUpdatedAt).getTime();
   applyRing(data.progressPercent);
 }
@@ -83,14 +94,30 @@ async function fetchStats(url) {
   return data;
 }
 
+async function fetchStatsWithRetry(url) {
+  try {
+    return await fetchStats(url);
+  } catch (error) {
+    // Повторяем только сетевой сбой: fetch бросает TypeError, а HTTP-ошибки приходят объектом со статусом
+    if (!(error instanceof TypeError)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, NETWORK_RETRY_DELAY_MS));
+    return fetchStats(url);
+  }
+}
+
 async function loadData() {
   nodes.motivation.classList.remove("error");
   nodes.motivation.textContent = "Обновляю данные...";
+  const wakeUpHintTimer = setTimeout(() => {
+    nodes.motivation.textContent = "Сервер просыпается, это может занять до минуты...";
+  }, WAKE_UP_HINT_DELAY_MS);
   try {
-    const data = await fetchStats("/api/instagram-stats");
+    const data = await fetchStatsWithRetry(`${API_BASE_URL}/api/instagram-stats`);
     updateUI(data);
   } catch (error) {
     setError(`Не получилось обновить данные: ${error.message}`);
+  } finally {
+    clearTimeout(wakeUpHintTimer);
   }
 }
 
@@ -109,7 +136,7 @@ const modalNodes = {
 
 function showModalImage(state) {
   modalNodes.imgInitial.classList.toggle("hidden", state !== "initial");
-  modalNodes.imgError.classList.toggle("hidden",   state !== "error");
+  modalNodes.imgError.classList.toggle("hidden", state !== "error");
   modalNodes.imgLoading.classList.toggle("hidden", state !== "loading");
 }
 
@@ -136,19 +163,15 @@ function setModalState(state, errorMessage = "") {
     void modalNodes.input.offsetWidth;
     modalNodes.input.classList.add("error-shake");
     modalNodes.input.focus();
-    // Снимаем возможную блокировку
     setModalLock(false);
     setSpinner(false);
     return;
   }
 
   currentModalState = state;
-
-  // Спиннер снимаем во всех состояниях, кроме явного ожидания
   setSpinner(false);
 
-  // Блокировка закрытия
-  const closeLocked = (state === "loading");
+  const closeLocked = state === "loading";
   setModalLock(closeLocked);
 
   if (state === "initial") {
@@ -158,8 +181,7 @@ function setModalState(state, errorMessage = "") {
     modalNodes.input.classList.remove("hidden", "error-shake");
     modalNodes.input.value = "";
     setTimeout(() => modalNodes.input.focus(), 50);
-  } 
-  else if (state === "error") {
+  } else if (state === "error") {
     showModalImage("error");
     modalNodes.title.textContent = errorMessage || "Доступ запрещен. Попробуйте еще раз:";
     modalNodes.desc.classList.add("hidden");
@@ -169,8 +191,7 @@ function setModalState(state, errorMessage = "") {
     void modalNodes.input.offsetWidth;
     modalNodes.input.classList.add("error-shake");
     modalNodes.input.focus();
-  } 
-  else if (state === "loading") {
+  } else if (state === "loading") {
     showModalImage("loading");
     modalNodes.title.textContent = "Пушка! Погнали делать контент :)";
     modalNodes.desc.classList.remove("hidden");
@@ -186,7 +207,6 @@ function openModal() {
 function closeModal() {
   if (isModalLocked) return;
   modalNodes.overlay.classList.add("hidden");
-  // Сброс блокировок при закрытии
   setModalLock(false);
   setSpinner(false);
 }
@@ -195,9 +215,14 @@ modalNodes.closeBtn.addEventListener("click", closeModal);
 modalNodes.overlay.addEventListener("click", (e) => {
   if (e.target === modalNodes.overlay) closeModal();
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !modalNodes.overlay.classList.contains("hidden")) {
+    closeModal();
+  }
+});
 
 // Основной обработчик Enter
-modalNodes.input.addEventListener("keypress", async (e) => {
+modalNodes.input.addEventListener("keydown", async (e) => {
   if (e.key !== "Enter") return;
 
   const secret = modalNodes.input.value.trim();
@@ -209,35 +234,24 @@ modalNodes.input.addEventListener("keypress", async (e) => {
   modalNodes.input.disabled = true;
 
   try {
-    // Быстрый запрос проверки секрета
-    const checkRes = await fetch(`/api/check-secret?secret=${encodeURIComponent(secret)}`);
+    const checkRes = await fetch(`${API_BASE_URL}/api/check-secret?secret=${encodeURIComponent(secret)}`);
     if (!checkRes.ok) {
-      // Секрет неверный – переходим в ошибку
       throw { status: checkRes.status, message: "Доступ запрещен. Вы не админ!" };
     }
 
-    // Секрет верен – сразу показываем "Пушка!" без спиннера
-    setModalState("loading");  // здесь спиннер уже снят, крестик заблокирован
+    setModalState("loading");
 
     // --- Фаза 2: запуск обновления данных (без спиннера) ---
-    const dataUrl = `/api/instagram-stats?force=true&secret=${encodeURIComponent(secret)}`;
+    const dataUrl = `${API_BASE_URL}/api/instagram-stats?force=true&secret=${encodeURIComponent(secret)}`;
     const data = await fetchStats(dataUrl);
     updateUI(data);
 
-    // После обновления закрываем окно (без задержки)
     setModalLock(false);
     closeModal();
-
   } catch (error) {
-    // Ошибка на любом этапе (кроме успеха): убираем спиннер и показываем ошибку
     setSpinner(false);
     const errorMsg = error.message || "Ошибка обновления";
-    if (currentModalState === "initial") {
-      setModalState("error", errorMsg);
-    } else {
-      // Уже в ошибке – просто обновляем текст и анимацию
-      setModalState("error", errorMsg);
-    }
+    setModalState("error", errorMsg);
   }
 });
 

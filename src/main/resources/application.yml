@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: instagram-content-tracker
+  # Фронтенд живёт на GitHub Pages, бэкенд отдаёт только API
+  web:
+    resources:
+      add-mappings: false
+
+server:
+  port: ${PORT:3000}
+
+app:
+  admin-secret: ${ADMIN_SECRET_NAME:}
+  apify-api-token: ${APIFY_API_TOKEN:}
+  upstash-redis-rest-url: ${UPSTASH_REDIS_REST_URL:}
+  upstash-redis-rest-token: ${UPSTASH_REDIS_REST_TOKEN:}
+  instagram-username: ${INSTAGRAM_USERNAME:}
+  challenge-year: ${CHALLENGE_YEAR:}
+  start-of-year-posts: ${START_OF_YEAR_POSTS:0}
+  start-of-year-followers: ${START_OF_YEAR_FOLLOWERS:0}
+  year-goal-posts: ${YEAR_GOAL_POSTS:300}
+  owner-name: ${OWNER_NAME:Чемпион}
+  max-forced-updates: ${MAX_FORCED_UPDATES:15}
+  frontend-origins: ${FRONTEND_ORIGINS:}
+  frontend-url: ${FRONTEND_URL:}
