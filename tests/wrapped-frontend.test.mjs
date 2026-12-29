@@ -67,3 +67,20 @@ test("fmtIsoDateRu formats comment timestamps strictly in Europe/Belgrade timezo
   const formatted = fn("2026-03-01T23:30:00.000Z");
   assert.equal(formatted, "2 марта");
 });
+
+test("uses unified Onest typography with zero italic or Playfair Display anywhere in Wrapped", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, "..", "public", "wrapped.html"), "utf8");
+  const css = fs.readFileSync(path.resolve(__dirname, "..", "public", "wrapped.css"), "utf8");
+  const poster = fs.readFileSync(path.resolve(__dirname, "..", "public", "wrapped-poster.js"), "utf8");
+  assert.ok(!html.includes("Playfair"), "wrapped.html must not load Playfair Display");
+  assert.ok(!css.includes("Playfair"), "wrapped.css must not reference Playfair Display");
+  assert.ok(!/font-style:\s*italic/i.test(css), "wrapped.css must not use italic font-style");
+  assert.ok(!poster.includes("Playfair") && !poster.includes("italic"), "wrapped-poster.js must use Onest with zero italic");
+});
+
+test("wires background music crossfade and live Reels autoplay on Hall of Fame slides", () => {
+  assert.ok(wrappedSource.includes("duckBgMusic"), "must smoothly duck background music when Reel plays");
+  assert.ok(wrappedSource.includes("startReelWithCrossfade"), "must crossfade Reel audio in");
+  assert.ok(wrappedSource.includes("js-hero-reel"), "Hall of Fame slides must render live <video> Reels");
+  assert.ok(wrappedSource.includes("redactedTopLikes"), "Slide 13 must honestly reference redacted #1 comment");
+});

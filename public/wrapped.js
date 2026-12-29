@@ -3,7 +3,14 @@
     "января", "февраля", "марта", "апреля", "мая", "июня",
     "июля", "августа", "сентября", "октября", "ноября", "декабря",
   ];
+  const MONTHS_NOM = [
+    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+  ];
   const MONTHS_SHORT = ["Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"];
+
+  const BG_TARGET_VOL = 0.34;
+  const REEL_TARGET_VOL = 0.9;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasGsap = typeof window.gsap !== "undefined";
@@ -15,6 +22,9 @@
   const prevBtn = document.getElementById("btn-prev");
   const nextBtn = document.getElementById("btn-next");
   const hintEl = document.getElementById("mobile-hint-text");
+  const bgMusicEl = document.getElementById("bg-music");
+  const soundBtn = document.getElementById("btn-sound");
+  const soundLabelEl = document.getElementById("sound-label");
 
   let wrappedData = null;
   let slides = [];
@@ -24,6 +34,212 @@
   let floatTween = null;
   let confettiTimer = null;
   let confettiRafId = null;
+
+  // --- Audio & Reels Crossfade Engine (Yandex Music Wrapped style) ---
+  let soundEnabled = false;
+  let userExplicitlyMuted = false;
+  let bgFadeTween = null;
+  let reelFadeTween = null;
+  let activeReelVideo = null;
+  let activeReelBtn = null;
+
+  function fadeMediaVolume(mediaEl, targetVol, durationSec, onComplete) {
+    if (!mediaEl) {
+      if (onComplete) onComplete();
+      return null;
+    }
+    const clamped = Math.max(0, Math.min(1, targetVol));
+    if (reducedMotion || !hasGsap || durationSec <= 0) {
+      mediaEl.volume = clamped;
+      if (onComplete) onComplete();
+      return null;
+    }
+    return window.gsap.to(mediaEl, {
+      volume: clamped,
+      duration: durationSec,
+      ease: "power2.inOut",
+      onComplete,
+    });
+  }
+
+  function updateSoundChrome(mode) {
+    if (!soundBtn || !soundLabelEl) return;
+    soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+    soundBtn.classList.toggle("is-playing", soundEnabled);
+    if (!soundEnabled) {
+      soundLabelEl.textContent = "Звук выкл";
+    } else if (mode === "reel") {
+      soundLabelEl.textContent = "Звук рилса";
+    } else {
+      soundLabelEl.textContent = "Музыка";
+    }
+  }
+
+  function ensureBgMusicPlaying(targetVol = BG_TARGET_VOL, durationSec = 0.75) {
+    if (!bgMusicEl || !soundEnabled) return;
+    if (bgFadeTween) bgFadeTween.kill();
+    if (bgMusicEl.paused) {
+      bgMusicEl.volume = 0;
+      const playPromise = bgMusicEl.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+    }
+    bgFadeTween = fadeMediaVolume(bgMusicEl, targetVol, durationSec);
+    updateSoundChrome(targetVol > 0.01 ? "music" : "reel");
+  }
+
+  function duckBgMusic(durationSec = 0.65) {
+    if (!bgMusicEl) return;
+    if (bgFadeTween) bgFadeTween.kill();
+    bgFadeTween = fadeMediaVolume(bgMusicEl, 0, durationSec);
+  }
+
+  function stopActiveReel(restoreBgMusic = true) {
+    if (reelFadeTween) {
+      reelFadeTween.kill();
+      reelFadeTween = null;
+    }
+    const vid = activeReelVideo;
+    const btn = activeReelBtn;
+    activeReelVideo = null;
+    activeReelBtn = null;
+
+    if (btn) {
+      btn.classList.remove("is-audible", "is-playing");
+      if (btn.classList.contains("mini-play-btn")) {
+        btn.textContent = "▶ Звук";
+      } else {
+        btn.textContent = "🔇 Звук";
+      }
+    }
+
+    if (vid) {
+      const pauseVid = () => {
+        try {
+          vid.pause();
+        } catch {}
+      };
+      if (!vid.muted && vid.volume > 0.02) {
+        fadeMediaVolume(vid, 0, 0.3, pauseVid);
+      } else {
+        pauseVid();
+      }
+    }
+
+    if (restoreBgMusic && soundEnabled) {
+      ensureBgMusicPlaying(BG_TARGET_VOL, 0.75);
+    } else {
+      updateSoundChrome("music");
+    }
+  }
+
+  async function startReelWithCrossfade(videoEl, toggleBtn, wantAudio) {
+    if (!videoEl) return;
+    // Stop any other playing reel without restoring bg music yet
+    if (activeReelVideo && activeReelVideo !== videoEl) {
+      stopActiveReel(false);
+    }
+    if (reelFadeTween) {
+      reelFadeTween.kill();
+      reelFadeTween = null;
+    }
+
+    activeReelVideo = videoEl;
+    activeReelBtn = toggleBtn || null;
+
+    const tryWithSound = Boolean(wantAudio && soundEnabled);
+    videoEl.muted = !tryWithSound;
+    videoEl.volume = 0;
+
+    let audible = false;
+    try {
+      await videoEl.play();
+      audible = tryWithSound;
+    } catch {
+      // Browser blocked unmuted autoplay (e.g. direct URL load before first tap): fall back to muted autoplay
+      videoEl.muted = true;
+      videoEl.volume = 0;
+      try {
+        await videoEl.play();
+      } catch {}
+      audible = false;
+    }
+
+    if (audible) {
+      // Yandex Music Wrapped effect: fade Wrapped theme down while fading Reel audio smoothly in
+      duckBgMusic(0.65);
+      reelFadeTween = fadeMediaVolume(videoEl, REEL_TARGET_VOL, 0.85);
+      updateSoundChrome("reel");
+    } else if (soundEnabled) {
+      ensureBgMusicPlaying(BG_TARGET_VOL, 0.5);
+    }
+
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("is-audible", audible);
+      toggleBtn.classList.toggle("is-playing", audible);
+      if (toggleBtn.classList.contains("mini-play-btn")) {
+        toggleBtn.textContent = audible ? "❚❚ Пауза" : "▶ Звук";
+      } else {
+        toggleBtn.textContent = audible ? "🔊 Звук" : "🔇 Звук";
+      }
+    }
+  }
+
+  function enableSoundOnGesture(isVideoSlide) {
+    if (userExplicitlyMuted) return;
+    if (!soundEnabled) {
+      soundEnabled = true;
+      if (isVideoSlide && activeReelVideo) {
+        startReelWithCrossfade(activeReelVideo, activeReelBtn, true);
+      } else {
+        ensureBgMusicPlaying(BG_TARGET_VOL, 0.8);
+      }
+    }
+  }
+
+  function toggleGlobalSound() {
+    if (soundEnabled) {
+      soundEnabled = false;
+      userExplicitlyMuted = true;
+      if (bgFadeTween) bgFadeTween.kill();
+      if (bgMusicEl) {
+        fadeMediaVolume(bgMusicEl, 0, 0.35, () => {
+          try {
+            bgMusicEl.pause();
+          } catch {}
+        });
+      }
+      if (activeReelVideo) {
+        if (reelFadeTween) reelFadeTween.kill();
+        activeReelVideo.muted = true;
+        activeReelVideo.volume = 0;
+        if (activeReelBtn) {
+          activeReelBtn.classList.remove("is-audible", "is-playing");
+          activeReelBtn.textContent = activeReelBtn.classList.contains("mini-play-btn")
+            ? "▶ Звук"
+            : "🔇 Звук";
+        }
+      }
+      updateSoundChrome("off");
+    } else {
+      soundEnabled = true;
+      userExplicitlyMuted = false;
+      const curSlide = slides[currentIndex];
+      if (curSlide && curSlide.autoplayVideo && activeReelVideo) {
+        startReelWithCrossfade(activeReelVideo, activeReelBtn, true);
+      } else {
+        ensureBgMusicPlaying(BG_TARGET_VOL, 0.7);
+      }
+    }
+  }
+
+  if (soundBtn) {
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleGlobalSound();
+    });
+  }
 
   // --- Formatting Helpers ---
   function esc(str) {
@@ -215,6 +431,8 @@
     const sprintPosts = (r.byMonth[10] || 0) + (r.byMonth[11] || 0);
     const sprintPct = p.analyzedPosts > 0 ? Math.round((sprintPosts / p.analyzedPosts) * 100) : 0;
     const maxMonthVal = Math.max(...r.byMonth, 1);
+    const peakMonthName = MONTHS_NOM[r.peakMonthIndex] || "Ноябрь";
+    const peakMonthCount = r.byMonth[r.peakMonthIndex] || 0;
 
     return [
       // 1. Cover
@@ -230,11 +448,11 @@
           </div>
           <span class="handle-tag" data-stagger>@${esc(p.username)}</span>
           <h1 class="hero-num hero-num--cover" data-stagger>${p.year}<br />Wrapped!</h1>
-          <p class="serif-compare" data-stagger>
-            Итоги челленджа «${p.goalPosts} единиц контента». Спасибо за этот невероятный год, ${esc(p.ownerName)} 🩷
+          <p class="compare-note" data-stagger>
+            Итоги челленджа «${p.goalPosts} единиц контента». Спасибо за этот невероятный год, ${esc(p.ownerName)}!
           </p>
           <button class="start-pill interactive js-next-slide" type="button" data-stagger>
-            <span>Открыть итоги</span>
+            <span>Открыть итоги со звуком</span>
             <span aria-hidden="true">→</span>
           </button>
         `,
@@ -246,9 +464,9 @@
         chapter: "02 / 15 · ЧЕЛЛЕНДЖ ЗАКРЫТ",
         confetti: true,
         html: `
-          <p class="serif-lead" data-stagger>Цель года выполнена</p>
+          <p class="lead-line" data-stagger>Цель года выполнена</p>
           <p class="hero-num" data-count-to="${p.headlinePosts}" data-count-mode="int">0</p>
-          <p class="serif-sub" data-stagger>единиц контента из ${p.goalPosts}</p>
+          <p class="sub-line" data-stagger>единиц контента из ${p.goalPosts}</p>
           <div class="pill-row" data-stagger>
             <span class="stat-pill"><strong>${t.reelsCount}</strong> Reels · <strong>${t.carouselsCount}</strong> каруселей</span>
             ${
@@ -257,8 +475,8 @@
                 : ""
             }
           </div>
-          <p class="serif-compare" data-stagger>
-            это в среднем новая публикация каждые ${t.avgHoursBetweenPosts} часов весь ${p.year} год!
+          <p class="compare-note" data-stagger>
+            В среднем новая публикация выходила каждые ${t.avgHoursBetweenPosts} ${pluralRu(t.avgHoursBetweenPosts, "час", "часа", "часов")} весь ${p.year} год
           </p>
         `,
       },
@@ -268,14 +486,14 @@
         theme: "berry",
         chapter: "03 / 15 · ОХВАТЫ",
         html: `
-          <p class="serif-lead" data-stagger>Твой контент собрал</p>
+          <p class="lead-line" data-stagger>Твой контент собрал</p>
           <p class="hero-num" data-count-to="${t.views}" data-count-mode="millions">0</p>
-          <p class="serif-sub" data-stagger>просмотров за ${p.year} год</p>
+          <p class="sub-line" data-stagger>просмотров за ${p.year} год</p>
           <div class="pill-row" data-stagger>
             <span class="stat-pill">Точно: <strong>${fmtInt(t.views)}</strong></span>
           </div>
-          <p class="serif-compare" data-stagger>
-            это больше, чем ${belgradeMulti} населения Белграда — почти вся Сербия посмотрела твои ролики!
+          <p class="compare-note" data-stagger>
+            Это больше, чем ${belgradeMulti} населения Белграда — почти вся Сербия посмотрела твои ролики
           </p>
         `,
       },
@@ -285,7 +503,7 @@
         theme: "berry",
         chapter: "04 / 15 · ВИРУСНЫЙ КЛУБ",
         html: `
-          <p class="serif-lead" data-stagger>Рилсы, которые залетели</p>
+          <p class="lead-line" data-stagger>Рилсы, которые залетели</p>
           <div class="viral-tiers" data-stagger>
             <div class="tier-box">
               <span class="tier-num" data-count-to="${v.over10k}" data-count-mode="int">0</span>
@@ -312,7 +530,7 @@
               )
               .join("")}
           </div>
-          <p class="serif-compare" data-stagger>
+          <p class="compare-note" data-stagger>
             Нажми на любую обложку, чтобы пересмотреть топовые ролики года
           </p>
         `,
@@ -324,9 +542,9 @@
         chapter: "05 / 15 · ХРОНОМЕТРАЖ",
         html: `
           <img class="art-sticker js-float" src="/wrapped-assets/art/watchtime-camera.png" alt="" data-stagger />
-          <p class="serif-lead" data-stagger>Если сложить все твои видео</p>
+          <p class="lead-line" data-stagger>Если сложить все твои видео</p>
           <p class="hero-num hero-num--md" data-stagger>${fmtWatchTime(t.videoDurationSec)}</p>
-          <p class="serif-compare" data-stagger>
+          <p class="compare-note" data-stagger>
             ${fmtInt(t.videoDurationSec)} секунд танца, жизни и юмора — целый полнометражный фильм про твой год
           </p>
           <div class="pill-row" data-stagger>
@@ -342,7 +560,7 @@
         chapter: "06 / 15 · ЛЮБОВЬ АУДИТОРИИ",
         html: `
           <img class="art-sticker js-float" src="/wrapped-assets/art/love-hearts.png" alt="" data-stagger />
-          <p class="serif-lead" data-stagger>Реакции за весь год</p>
+          <p class="lead-line" data-stagger>Реакции за весь год</p>
           <div class="love-grid" data-stagger>
             <div class="love-box">
               <span class="love-box__num" data-count-to="${t.likes}" data-count-mode="int">0</span>
@@ -353,8 +571,8 @@
               <span class="love-box__lbl">комментариев 💬</span>
             </div>
           </div>
-          <p class="serif-compare" data-stagger>
-            в среднем ~${fmtInt(t.avgLikesPerPost)} лайков собирала каждая твоя публикация
+          <p class="compare-note" data-stagger>
+            В среднем ~${fmtInt(t.avgLikesPerPost)} лайков собирала каждая твоя публикация
           </p>
         `,
       },
@@ -364,15 +582,15 @@
         theme: "blush",
         chapter: "07 / 15 · СЛОВА И ВАЙБ",
         html: `
-          <p class="serif-lead" data-stagger>Ты написала в подписях</p>
+          <p class="lead-line" data-stagger>Ты написала в подписях</p>
           <p class="hero-num hero-num--md" data-count-to="${t.captionWords}" data-count-mode="int">0</p>
-          <p class="serif-sub" data-stagger>слов (~${bookPages} книжных страниц)</p>
+          <p class="sub-line" data-stagger>слов (~${bookPages} книжных страниц)</p>
           <div class="emoji-spotlight" data-stagger>
             <div class="emoji-spotlight__hero">
               <span class="emoji-big">${esc(topEmoji.emoji)}</span>
               <div class="emoji-meta">
                 <strong>Эмодзи года</strong>
-                <span>встретилось ${fmtInt(topEmoji.count)} раз</span>
+                <span>встретилось ${fmtInt(topEmoji.count)} ${pluralRu(topEmoji.count, "раз", "раза", "раз")}</span>
               </div>
             </div>
             <div class="emoji-mini-row" aria-label="Топ-5 эмодзи">
@@ -390,22 +608,22 @@
         theme: "berry",
         chapter: "08 / 15 · ДИСЦИПЛИНА",
         html: `
-          <p class="serif-lead" data-stagger>Лучшая серия без перерыва</p>
-          <p class="hero-num hero-num--md" data-stagger>${rec.bestStreakDays} дней подряд</p>
+          <p class="lead-line" data-stagger>Лучшая серия без перерыва</p>
+          <p class="hero-num hero-num--md" data-stagger>${rec.bestStreakDays} ${pluralRu(rec.bestStreakDays, "день", "дня", "дней")} подряд</p>
           <div class="streak-chain" aria-label="${rec.bestStreakDays} дней подряд">
             ${Array.from({ length: rec.bestStreakDays }, (_, i) => `<span class="streak-node js-streak-node">${i + 1}</span>`).join("")}
           </div>
           <span class="stat-pill" data-stagger>${fmtDateRu(rec.bestStreakStart)} — ${fmtDateRu(rec.bestStreakEnd)} · всего ${rec.uniquePostingDays} активных дней</span>
           <div class="peak-day-card" data-stagger>
             <div class="peak-day-card__top">
-              <span class="peak-day-card__num">Рекорд: ${rec.maxPostsInDay} постов за день</span>
+              <span class="peak-day-card__num">Рекорд: ${rec.maxPostsInDay} ${pluralRu(rec.maxPostsInDay, "пост", "поста", "постов")} за день</span>
               <span class="peak-day-card__date">${fmtDateRu(rec.maxPostsDate)}</span>
             </div>
             <p class="peak-day-card__story">
               ${
                 rec.maxDayHadMillionReel
-                  ? "И именно в этот легендарный день вышел твой главный рилс-миллионник на 1.52M просмотров!"
-                  : "Самый продуктивный день твоего челленджа за весь 2026 год!"
+                  ? `И именно в этот легендарный день вышел твой главный рилс-миллионник на ${fmtCompact(hof.absoluteHit.views)} просмотров!`
+                  : `Самый продуктивный день твоего челленджа за весь ${p.year} год!`
               }
             </p>
           </div>
@@ -417,8 +635,8 @@
         theme: "peony",
         chapter: "09 / 15 · РИТМ ГОДА",
         html: `
-          <p class="serif-lead" data-stagger>Финишный рывок — ${sprintPct}% года</p>
-          <div class="month-chart" role="img" aria-label="Публикации по месяцам 2026 года">
+          <p class="lead-line" data-stagger>Финишный рывок — ${sprintPct}% года</p>
+          <div class="month-chart" role="img" aria-label="Публикации по месяцам ${p.year} года">
             ${r.byMonth
               .map((val, idx) => {
                 const pct = Math.max(12, Math.round((val / maxMonthVal) * 100));
@@ -451,16 +669,28 @@
         `,
       },
 
-      // 10. Hall of Fame #1: Absolute Hit (Views + Likes)
+      // 10. Hall of Fame #1: Absolute Hit (Live Autoplay Video + Audio Crossfade!)
       {
         theme: "plum",
         chapter: "10 / 15 · ЗАЛ СЛАВЫ",
+        autoplayVideo: Boolean(hof.absoluteHit.video),
         html: `
           <span class="hof-badge" data-stagger>👑 ${esc(hof.absoluteHit.badge)}</span>
           <div class="reel-hero" data-stagger>
-            <img src="${esc(hof.absoluteHit.cover)}" alt="Обложка главного рилса года" loading="eager" />
+            ${
+              hof.absoluteHit.video
+                ? `<video class="reel-video js-hero-reel" src="${esc(hof.absoluteHit.video)}" poster="${esc(hof.absoluteHit.cover)}" playsinline loop preload="auto"></video>`
+                : `<img src="${esc(hof.absoluteHit.cover)}" alt="Обложка главного рилса года" loading="eager" />`
+            }
             <div class="reel-hero__scrim">
-              <span class="reel-date-pill">${fmtDateRu(hof.absoluteHit.date)}</span>
+              <div class="reel-top-row">
+                <span class="reel-date-pill">${fmtDateRu(hof.absoluteHit.date)}</span>
+                ${
+                  hof.absoluteHit.video
+                    ? `<button class="reel-audio-btn interactive js-reel-sound" type="button">🔇 Звук</button>`
+                    : ""
+                }
+              </div>
               <div class="reel-metrics-overlay">
                 <div class="reel-stats-row">
                   <span class="glass-stat">▶ ${fmtCompact(hof.absoluteHit.views)}</span>
@@ -476,16 +706,28 @@
         `,
       },
 
-      // 11. Hall of Fame #2: Most Discussed
+      // 11. Hall of Fame #2: Most Discussed (Live Autoplay Video + Audio Crossfade!)
       {
         theme: "plum",
         chapter: "11 / 15 · ЗАЛ СЛАВЫ",
+        autoplayVideo: Boolean(hof.mostDiscussed.video),
         html: `
           <span class="hof-badge" data-stagger>💬 ${esc(hof.mostDiscussed.badge)}</span>
           <div class="reel-hero" data-stagger>
-            <img src="${esc(hof.mostDiscussed.cover)}" alt="Обложка самого обсуждаемого рилса" loading="eager" />
+            ${
+              hof.mostDiscussed.video
+                ? `<video class="reel-video js-hero-reel" src="${esc(hof.mostDiscussed.video)}" poster="${esc(hof.mostDiscussed.cover)}" playsinline loop preload="auto"></video>`
+                : `<img src="${esc(hof.mostDiscussed.cover)}" alt="Обложка самого обсуждаемого рилса" loading="eager" />`
+            }
             <div class="reel-hero__scrim">
-              <span class="reel-date-pill">${fmtDateRu(hof.mostDiscussed.date)}</span>
+              <div class="reel-top-row">
+                <span class="reel-date-pill">${fmtDateRu(hof.mostDiscussed.date)}</span>
+                ${
+                  hof.mostDiscussed.video
+                    ? `<button class="reel-audio-btn interactive js-reel-sound" type="button">🔇 Звук</button>`
+                    : ""
+                }
+              </div>
               <div class="reel-metrics-overlay">
                 ${hof.mostDiscussed.caption ? `<p class="reel-caption">${esc(hof.mostDiscussed.caption)}</p>` : ""}
                 <div class="reel-stats-row">
@@ -502,47 +744,62 @@
         `,
       },
 
-      // 12. Hall of Fame #3: Loud Runners-Up
+      // 12. Hall of Fame #3: Loud Runners-Up (Playable Inline Videos with Crossfade!)
       {
         theme: "plum",
         chapter: "12 / 15 · ЗАЛ СЛАВЫ",
         html: `
-          <p class="serif-lead" data-stagger>Ещё два громких хита года</p>
+          <p class="lead-line" data-stagger>Ещё два громких хита года</p>
           <div class="reel-duo" data-stagger>
             ${hof.runnersUp
               .map(
-                (item) => `
-              <a class="reel-mini-card interactive" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+                (item, idx) => `
+              <div class="reel-mini-card">
                 <div class="reel-mini-card__media">
-                  <img src="${esc(item.cover)}" alt="Обложка хита" loading="eager" />
+                  ${
+                    item.video
+                      ? `<video class="js-mini-reel" data-mini-idx="${idx}" src="${esc(item.video)}" poster="${esc(item.cover)}" playsinline loop preload="metadata"></video>
+                         <button class="mini-play-btn interactive js-mini-play" data-mini-idx="${idx}" type="button">▶ Звук</button>`
+                      : `<img src="${esc(item.cover)}" alt="Обложка хита" loading="eager" />`
+                  }
                   <span class="reel-mini-card__badge">▶ ${fmtCompact(item.views)} · 💬 ${fmtInt(item.comments)}</span>
                 </div>
                 <span class="reel-mini-card__title">${esc(item.badge)}</span>
-                <span class="reel-mini-card__cap">${esc(item.caption || fmtDateRu(item.date))}</span>
-              </a>
+                <a class="reel-mini-card__cap interactive" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.caption || fmtDateRu(item.date))} ↗</a>
+              </div>
             `
               )
               .join("")}
           </div>
-          <p class="serif-compare" data-stagger>
-            Каждый ролик — отдельная история, которая разлетелась на сотни тысяч зрителей
+          <p class="compare-note" data-stagger>
+            Нажми «▶ Звук» на любом ролике — музыка итогов плавно притихнет и включится сам рилс
           </p>
         `,
       },
 
-      // 13. Comment of the Year (Pixel-Accurate Instagram UI)
+      // 13. Most-Liked Comment of the Year (Honest Redacted #1 + Real Runner-Up in IG UI)
       {
         theme: "plum",
         chapter: "13 / 15 · КОММЕНТАРИЙ ГОДА",
         html: `
-          <p class="serif-lead" data-stagger>Самый тёплый хит в комментах</p>
+          <p class="lead-line" data-stagger>Самый залайканный комментарий</p>
+          ${
+            com.redactedTopLikes
+              ? `
+            <div class="censored-strip" data-stagger>
+              <span class="censored-strip__rank">#1 · ${fmtInt(com.redactedTopLikes)} ♥</span>
+              <span class="censored-strip__bar">✂️ вырезано редакцией за духоту</span>
+            </div>
+          `
+              : ""
+          }
           ${
             com.topComment
               ? `
             <div class="ig-comment-shell" data-stagger>
               <div class="ig-comment-header">
                 <span>Комментарии</span>
-                <span class="ig-comment-header__pill">Выбор аудитории</span>
+                <span class="ig-comment-header__pill">#1 по версии здравого смысла</span>
               </div>
               <div class="ig-comment-row">
                 <div class="ig-avatar-ring">
@@ -590,10 +847,10 @@
               }
             </div>
           `
-              : `<p class="serif-compare">Комментарии ещё собираются</p>`
+              : `<p class="compare-note">Комментарии ещё собираются</p>`
           }
-          <p class="serif-compare" data-stagger>
-            Набрал ${fmtInt(com.topComment?.likesCount || 0)} сердечек от подписчиков
+          <p class="compare-note" data-stagger>
+            Настоящий топ-1 на ${fmtInt(com.redactedTopLikes || 66)} лайков был слишком душным для праздника — поэтому забираем главный народный хит на ${fmtInt(com.topComment?.likesCount || 0)} сердечек
           </p>
         `,
       },
@@ -603,7 +860,7 @@
         theme: "blush",
         chapter: "14 / 15 · ГЛАВНЫЕ ФАНАТЫ",
         html: `
-          <p class="serif-lead" data-stagger>Кто чаще всех был рядом</p>
+          <p class="lead-line" data-stagger>Кто чаще всех был рядом</p>
           <div class="fans-list">
             ${com.topCommenters
               .map((fan, idx) => {
@@ -623,60 +880,89 @@
               })
               .join("")}
           </div>
-          <p class="serif-compare" data-stagger>
+          <p class="compare-note" data-stagger>
             Самые верные комментаторы твоего ${p.year} года — кликай, чтобы заглянуть в профиль
           </p>
         `,
       },
 
-      // 15. Final Story Card 9:16
+      // 15. Final Editorial Creator Report Poster (1080x1920 Stories PNG)
       {
-        theme: "pink",
-        chapter: "15 / 15 · ТВОЙ ПОСТЕР 2026",
+        theme: "plum",
+        chapter: "15 / 15 · ИТОГОВЫЙ ПОСТЕР",
         confetti: true,
         html: `
-          <div class="story-card-preview" data-stagger>
-            <div class="story-head">
-              <div class="story-head__user">
-                ${renderAvatarHtml(p.avatar, p.username, "avatar-circle")}
+          <div class="editorial-poster" data-stagger>
+            <div class="ep-header">
+              <div class="ep-user">
+                ${renderAvatarHtml(p.avatar, p.username, "ep-avatar")}
                 <div>
                   <strong>@${esc(p.username)}</strong>
-                  <span>2026 Wrapped · Белград</span>
+                  <span>Дневник танцора · Белград</span>
                 </div>
               </div>
-              <span class="story-head__pill">${p.headlinePosts} / ${p.goalPosts}</span>
+              <span class="ep-tag">${p.year} WRAPPED</span>
             </div>
-            <div class="story-stats-grid">
-              <div class="story-stat">
-                <strong>${fmtCompact(t.views)}+</strong>
+
+            <div class="ep-hero-row">
+              <div class="ep-goal">
+                <span class="ep-goal__eyebrow">Челлендж выполнен</span>
+                <span class="ep-goal__num">${p.headlinePosts} / ${p.goalPosts}</span>
+              </div>
+              ${
+                p.followersGrowth > 0
+                  ? `<div class="ep-growth">
+                       <strong>+${fmtInt(p.followersGrowth)}</strong>
+                       <span>подписчиков за год</span>
+                     </div>`
+                  : ""
+              }
+            </div>
+
+            <div class="ep-reach-banner">
+              <div class="ep-reach-main">
+                <strong>${fmtInt(t.views)}</strong>
                 <span>просмотров</span>
               </div>
-              <div class="story-stat">
-                <strong>${fmtCompact(t.likes)}</strong>
-                <span>лайков</span>
+              <div class="ep-reach-sub">
+                <span>${fmtInt(t.likes)} лайков</span>
+                <span>${fmtInt(t.comments)} комм.</span>
+                <span>${fmtWatchTime(t.videoDurationSec)} видео</span>
               </div>
-              <div class="story-stat">
-                <strong>${v.over100k}</strong>
-                <span>рилсов 100K+</span>
+            </div>
+
+            <div class="ep-metrics-grid">
+              <div class="ep-metric-tile">
+                <strong>${v.over10k} рилсов 10K+</strong>
+                <span>из них ${v.over100k} пробили 100K+</span>
               </div>
-              <div class="story-stat">
-                <strong>${fmtWatchTime(t.videoDurationSec)}</strong>
-                <span>видео</span>
+              <div class="ep-metric-tile">
+                <strong>Стрик ${rec.bestStreakDays} дней</strong>
+                <span>рекорд дня: ${rec.maxPostsInDay} постов</span>
               </div>
-              <div class="story-stat">
-                <strong>${rec.bestStreakDays} дн.</strong>
-                <span>стрик</span>
+              <div class="ep-metric-tile">
+                <strong>${peakMonthName} · ${peakMonthCount}</strong>
+                <span>пиковый месяц года</span>
               </div>
-              <div class="story-stat">
-                <strong>${esc(topEmoji.emoji)} × ${topEmoji.count}</strong>
-                <span>эмодзи года</span>
+              <div class="ep-metric-tile">
+                <strong>${t.reelsCount} Reels</strong>
+                <span>и ${t.carouselsCount} каруселей за год</span>
+              </div>
+            </div>
+
+            <div class="ep-hit-strip">
+              <img class="ep-hit-thumb" src="${esc(hof.absoluteHit.cover)}" alt="Главный хит года" />
+              <div class="ep-hit-info">
+                <span class="ep-hit-tag">Абсолютный хит года</span>
+                <strong>${fmtCompact(hof.absoluteHit.views)} просмотров · ${fmtCompact(hof.absoluteHit.likes)} лайков</strong>
+                <span>${fmtDateRu(hof.absoluteHit.date)} · #1 по просмотрам и лайкам</span>
               </div>
             </div>
           </div>
 
           <div class="final-actions" data-stagger>
             <button id="btn-download-png" class="download-btn interactive" type="button">
-              <span>Скачать для Stories (1080×1920 PNG)</span>
+              <span>Скачать постер для Stories (PNG)</span>
             </button>
             <div class="final-sub-actions">
               <button id="btn-restart" class="secondary-btn interactive" type="button">↺ Смотреть заново</button>
@@ -811,7 +1097,10 @@
       const seg = e.target.closest(".progress-seg");
       if (!seg) return;
       const idx = Number(seg.dataset.slideIdx);
-      if (Number.isInteger(idx)) goTo(idx);
+      if (Number.isInteger(idx)) {
+        enableSoundOnGesture(Boolean(slides[idx]?.autoplayVideo));
+        goTo(idx);
+      }
     });
   }
 
@@ -828,20 +1117,69 @@
     if (hintEl) {
       hintEl.textContent =
         currentIndex === slides.length - 1
-          ? "Скачай карточку для Stories или вернись к трекеру ✨"
+          ? "Скачай итоговый постер для Stories или вернись к трекеру"
           : "Тапни справа или свайпни, чтобы листать →";
     }
   }
 
-  function bindSlideButtons() {
+  function bindSlideInteractive(slideDef) {
+    // Slide 1 start button (unlocks music on user gesture!)
     const startNext = stageEl.querySelector(".js-next-slide");
     if (startNext) {
       startNext.addEventListener("click", (e) => {
         e.stopPropagation();
+        userExplicitlyMuted = false;
+        enableSoundOnGesture(false);
         goTo(currentIndex + 1);
       });
     }
 
+    // Slides 10-11: Autoplay Hero Reel with Yandex Music crossfade!
+    const heroVideo = stageEl.querySelector(".js-hero-reel");
+    const heroSoundBtn = stageEl.querySelector(".js-reel-sound");
+    if (heroVideo && slideDef.autoplayVideo) {
+      startReelWithCrossfade(heroVideo, heroSoundBtn, true);
+
+      if (heroSoundBtn) {
+        heroSoundBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (heroVideo.muted || heroVideo.paused) {
+            userExplicitlyMuted = false;
+            soundEnabled = true;
+            startReelWithCrossfade(heroVideo, heroSoundBtn, true);
+          } else {
+            // Mute reel and smoothly bring Wrapped music back up
+            if (reelFadeTween) reelFadeTween.kill();
+            fadeMediaVolume(heroVideo, 0, 0.35, () => {
+              heroVideo.muted = true;
+            });
+            heroSoundBtn.classList.remove("is-audible");
+            heroSoundBtn.textContent = "🔇 Звук";
+            if (soundEnabled) ensureBgMusicPlaying(BG_TARGET_VOL, 0.65);
+          }
+        });
+      }
+    }
+
+    // Slide 12: Playable Mini Reels with smooth background ducking
+    const miniPlayBtns = stageEl.querySelectorAll(".js-mini-play");
+    miniPlayBtns.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = btn.dataset.miniIdx;
+        const vid = stageEl.querySelector(`.js-mini-reel[data-mini-idx="${idx}"]`);
+        if (!vid) return;
+        if (activeReelVideo === vid && !vid.paused && !vid.muted) {
+          stopActiveReel(true);
+        } else {
+          userExplicitlyMuted = false;
+          soundEnabled = true;
+          startReelWithCrossfade(vid, btn, true);
+        }
+      });
+    });
+
+    // Slide 15 buttons
     const restartBtn = stageEl.querySelector("#btn-restart");
     if (restartBtn) {
       restartBtn.addEventListener("click", (e) => {
@@ -858,9 +1196,10 @@
         dlBtn.disabled = true;
         dlBtn.textContent = "Готовлю 1080×1920 PNG...";
         try {
-          if (window.WrappedPoster && wrappedData) {
-            await window.WrappedPoster.downloadStoryPng(wrappedData);
+          if (!window.WrappedPoster || !wrappedData) {
+            throw new Error("WrappedPoster unavailable");
           }
+          await window.WrappedPoster.downloadStoryPng(wrappedData);
           dlBtn.textContent = "Сохранено! ✓";
           setTimeout(() => {
             dlBtn.textContent = originalText;
@@ -884,10 +1223,13 @@
     hasRendered = true;
 
     const slide = slides[currentIndex];
+    // Cleanly fade out any active Reel before switching slides; restore bg music only if next slide is NOT a video slide
+    stopActiveReel(!slide.autoplayVideo);
+
     document.body.setAttribute("data-theme", slide.theme);
     stageEl.innerHTML = windowShell(slide.chapter, slide.html);
     updateChrome();
-    bindSlideButtons();
+    bindSlideInteractive(slide);
     animateSlide(stageEl, slide, direction);
 
     if (syncHash) {
@@ -907,20 +1249,25 @@
   // --- Controls (Strictly Manual + Tap Collision Guard) ---
   prevBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    goTo(currentIndex - 1);
+    const target = Math.max(0, currentIndex - 1);
+    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    goTo(target);
   });
 
   nextBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    goTo(currentIndex + 1);
+    const target = Math.min(slides.length - 1, currentIndex + 1);
+    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    goTo(target);
   });
 
   stageShell.addEventListener("click", (e) => {
     if (e.target.closest("a, button, .interactive, .progress-seg")) return;
     const rect = stageShell.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
-    if (relX < 0.32) goTo(currentIndex - 1);
-    else goTo(currentIndex + 1);
+    const target = relX < 0.32 ? Math.max(0, currentIndex - 1) : Math.min(slides.length - 1, currentIndex + 1);
+    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    goTo(target);
   });
 
   let touchStartX = 0;
@@ -942,24 +1289,32 @@
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        if (dx < 0) goTo(currentIndex + 1);
-        else goTo(currentIndex - 1);
+        const target = dx < 0 ? Math.min(slides.length - 1, currentIndex + 1) : Math.max(0, currentIndex - 1);
+        enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+        goTo(target);
       }
     },
     { passive: true }
   );
 
   document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      goTo(currentIndex + 1);
+      const target = Math.min(slides.length - 1, currentIndex + 1);
+      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      goTo(target);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      goTo(currentIndex - 1);
+      const target = Math.max(0, currentIndex - 1);
+      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      goTo(target);
     } else if (e.key === " " || e.key === "Enter") {
       if (document.activeElement && document.activeElement.closest("a, button")) return;
       e.preventDefault();
-      goTo(currentIndex + 1);
+      const target = Math.min(slides.length - 1, currentIndex + 1);
+      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      goTo(target);
     } else if (e.key === "Escape") {
       window.location.href = "/";
     }
@@ -970,8 +1325,18 @@
     if (idx !== currentIndex) goTo(idx, false);
   });
 
+  window.addEventListener("pagehide", () => {
+    stopActiveReel(false);
+    if (bgMusicEl) {
+      try {
+        bgMusicEl.pause();
+      } catch {}
+    }
+  });
+
   // --- Boot ---
   async function init() {
+    updateSoundChrome("off");
     try {
       const res = await fetch("/data/wrapped-2026.json");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -984,8 +1349,8 @@
       stageEl.innerHTML = windowShell(
         "ОШИБКА",
         `
-          <p class="serif-lead">Не удалось загрузить итоги</p>
-          <p class="serif-compare">Проверь подключение и попробуй обновить страницу.</p>
+          <p class="lead-line">Не удалось загрузить итоги</p>
+          <p class="compare-note">Проверь подключение и попробуй обновить страницу.</p>
           <a class="start-pill interactive" href="/">Вернуться к трекеру</a>
         `
       );

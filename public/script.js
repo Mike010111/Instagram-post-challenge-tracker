@@ -12,6 +12,11 @@ const nodes = {
   updatedAt: document.getElementById("updated-at"),
   refreshButton: document.getElementById("refresh-button"),
   ring: document.getElementById("ring-progress"),
+  wrappedBanner: document.getElementById("wrapped-banner"),
+  wrappedBadge: document.getElementById("wrapped-badge"),
+  wrappedTitle: document.getElementById("wrapped-title"),
+  wrappedSub: document.getElementById("wrapped-sub"),
+  wrappedActionSlot: document.getElementById("wrapped-action-slot"),
 };
 
 let lastFetchTimestamp = 0;
@@ -61,6 +66,70 @@ function setError(message) {
   nodes.motivation.classList.add("error");
 }
 
+function pluralPosts(n) {
+  const abs = Math.abs(Math.round(Number(n) || 0)) % 100;
+  const mod10 = abs % 10;
+  if (abs >= 11 && abs <= 19) return "публикаций";
+  if (mod10 === 1) return "публикация";
+  if (mod10 >= 2 && mod10 <= 4) return "публикации";
+  return "публикаций";
+}
+
+function bindLockedBannerClick() {
+  const btn = document.getElementById("wrapped-locked-btn");
+  if (!btn || btn.dataset.bound === "1") return;
+  btn.dataset.bound = "1";
+  btn.addEventListener("click", () => {
+    btn.classList.remove("wrapped-banner__cta--shake");
+    void btn.offsetWidth;
+    btn.classList.add("wrapped-banner__cta--shake");
+  });
+}
+
+function updateWrappedBanner(data) {
+  if (!nodes.wrappedBanner) return;
+  const forcePreview = new URLSearchParams(window.location.search).get("preview") === "1";
+  const isUnlocked = forcePreview || (data && Number(data.remainingPosts) <= 0);
+
+  nodes.wrappedBanner.classList.toggle("is-locked", !isUnlocked);
+  nodes.wrappedBanner.classList.toggle("is-unlocked", isUnlocked);
+
+  if (isUnlocked) {
+    if (nodes.wrappedBadge) {
+      nodes.wrappedBadge.innerHTML = `
+        <svg class="wrapped-banner__sparkle" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 1.5C13.3 9 15 10.7 22.5 12C15 13.3 13.3 15 12 22.5C10.7 15 9 13.3 1.5 12C9 10.7 10.7 9 12 1.5Z" fill="currentColor" />
+        </svg>
+        <span>2026 WRAPPED · РАЗБЛОКИРОВАНО</span>
+      `;
+    }
+    if (nodes.wrappedTitle) {
+      nodes.wrappedTitle.textContent = "Итоги 2026 открыты!";
+    }
+    if (nodes.wrappedSub) {
+      nodes.wrappedSub.textContent = "Челлендж 300 / 300 выполнен! Рекорды, лучшие рилсы и главные фанаты уже ждут внутри";
+    }
+    if (nodes.wrappedActionSlot) {
+      nodes.wrappedActionSlot.innerHTML = `
+        <a class="wrapped-banner__cta" href="/wrapped">
+          <span>Смотреть итоги</span>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 10H15.5M11 5.5L15.5 10L11 14.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      `;
+    }
+  } else {
+    const left = Number(data?.remainingPosts);
+    if (nodes.wrappedSub && Number.isFinite(left) && left > 0) {
+      nodes.wrappedSub.textContent = `Откроются автоматически после 300 / 300 — осталось ещё ${formatInt(left)} ${pluralPosts(left)}`;
+    }
+    bindLockedBannerClick();
+  }
+}
+
+bindLockedBannerClick();
+
 function updateUI(data) {
   nodes.followers.textContent = formatInt(data.currentFollowers);
   nodes.followersGrowth.textContent = formatSignedInt(data.followersGrowth);
@@ -76,6 +145,7 @@ function updateUI(data) {
 
   lastFetchTimestamp = new Date(data.lastUpdatedAt).getTime();
   applyRing(data.progressPercent);
+  updateWrappedBanner(data);
 }
 
 async function fetchStats(url) {

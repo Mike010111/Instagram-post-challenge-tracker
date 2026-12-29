@@ -20,18 +20,39 @@
     ctx.closePath();
   }
 
+  function drawCoverImage(ctx, img, x, y, w, h, radius) {
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, radius);
+    ctx.clip();
+    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  function fmtInt(n) {
+    return new Intl.NumberFormat("ru-RU").format(Math.round(Number(n) || 0));
+  }
+
   function fmtCompact(n) {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.00$/, "")}M+`;
-    if (n >= 10_000) return `${Math.round(n / 1000)}K+`;
-    return new Intl.NumberFormat("ru-RU").format(n);
+    const val = Number(n) || 0;
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(2).replace(/\.00$/, "")}M`;
+    if (val >= 10_000) return `${(val / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+    return fmtInt(val);
   }
 
   function fmtWatchTime(sec) {
-    const mins = Math.round(sec / 60);
+    const mins = Math.round((Number(sec) || 0) / 60);
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return h > 0 ? `${h} ч ${m} мин` : `${m} мин`;
   }
+
+  const MONTH_NAMES = [
+    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+  ];
 
   async function renderStoryPoster(canvas, data) {
     if (document.fonts && document.fonts.ready) {
@@ -44,212 +65,315 @@
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // 1. Editorial Pink Gradient Background
-    const bg = ctx.createRadialGradient(260, 320, 80, 540, 960, 1280);
-    bg.addColorStop(0, "#ff97cf");
-    bg.addColorStop(0.5, "#f36cb5");
-    bg.addColorStop(1, "#dc4999");
-    ctx.fillStyle = bg;
+    // 1. Editorial Dark-Plum & Hot-Pink Studio Backdrop (adult, luxury creator report)
+    const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+    baseGrad.addColorStop(0, "#120818");
+    baseGrad.addColorStop(0.5, "#1f0e27");
+    baseGrad.addColorStop(1, "#120718");
+    ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle decorative 4-point sparkles in background
-    const drawSparkle = (cx, cy, size, alpha) => {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = "#fff9f3";
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - size);
-      ctx.quadraticCurveTo(cx + size * 0.16, cy - size * 0.16, cx + size, cy);
-      ctx.quadraticCurveTo(cx + size * 0.16, cy + size * 0.16, cx, cy + size);
-      ctx.quadraticCurveTo(cx - size * 0.16, cy + size * 0.16, cx - size, cy);
-      ctx.quadraticCurveTo(cx - size * 0.16, cy - size * 0.16, cx, cy - size);
-      ctx.fill();
-      ctx.restore();
-    };
-    drawSparkle(135, 220, 34, 0.72);
-    drawSparkle(945, 270, 26, 0.65);
-    drawSparkle(150, 1740, 24, 0.58);
-    drawSparkle(930, 1690, 36, 0.7);
+    const orb1 = ctx.createRadialGradient(900, 220, 40, 900, 220, 620);
+    orb1.addColorStop(0, "rgba(239, 88, 167, 0.42)");
+    orb1.addColorStop(0.55, "rgba(201, 55, 134, 0.14)");
+    orb1.addColorStop(1, "rgba(201, 55, 134, 0)");
+    ctx.fillStyle = orb1;
+    ctx.fillRect(0, 0, W, H);
 
-    // 2. Retro Browser Window (stacked offset back-frame + warm cream front)
-    const wx = 84;
-    const wy = 240;
-    const ww = 900;
-    const wh = 1430;
-    const wr = 52;
+    const orb2 = ctx.createRadialGradient(160, 1620, 40, 160, 1620, 640);
+    orb2.addColorStop(0, "rgba(170, 60, 218, 0.30)");
+    orb2.addColorStop(0.6, "rgba(239, 88, 167, 0.10)");
+    orb2.addColorStop(1, "rgba(170, 60, 218, 0)");
+    ctx.fillStyle = orb2;
+    ctx.fillRect(0, 0, W, H);
 
-    // Back offset frame (+22, -22)
-    ctx.save();
-    roundRectPath(ctx, wx + 22, wy - 22, ww, wh, wr);
-    ctx.fillStyle = "rgba(255, 249, 243, 0.18)";
+    // 2. Crisp Stacked Editorial Frame (echoing references/ in dark-luxe pink)
+    const fx = 68;
+    const fy = 128;
+    const fw = 932;
+    const fh = 1648;
+    const fr = 48;
+
+    // Offset pink back-outline (+18, -18)
+    roundRectPath(ctx, fx + 18, fy - 18, fw, fh, fr);
+    ctx.fillStyle = "rgba(244, 144, 199, 0.08)";
     ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "#241222";
-    ctx.stroke();
-    ctx.restore();
-
-    // Main cream window
-    roundRectPath(ctx, wx, wy, ww, wh, wr);
-    ctx.fillStyle = "#fff9f3";
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "#241222";
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "rgba(244, 144, 199, 0.72)";
     ctx.stroke();
 
-    // Window bar divider
-    const barY = wy + 96;
+    // Main dark-glass card
+    roundRectPath(ctx, fx, fy, fw, fh, fr);
+    const cardGrad = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
+    cardGrad.addColorStop(0, "#1c0e24");
+    cardGrad.addColorStop(1, "#14091b");
+    ctx.fillStyle = cardGrad;
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#f490c7";
+    ctx.stroke();
+
+    // Top window chrome bar
+    const barY = fy + 92;
     ctx.beginPath();
-    ctx.moveTo(wx, barY);
-    ctx.lineTo(wx + ww, barY);
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = "#241222";
+    ctx.moveTo(fx, barY);
+    ctx.lineTo(fx + fw, barY);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(244, 144, 199, 0.35)";
     ctx.stroke();
 
-    // Window bar left chapter label
-    ctx.fillStyle = "#6d4765";
-    ctx.font = '800 24px "Onest", sans-serif';
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("2026 WRAPPED · ИТОГИ ГОДА", wx + 42, wy + 49);
+    ctx.fillStyle = "#f5a7d1";
+    ctx.font = '800 22px "Onest", sans-serif';
+    ctx.fillText(`CHALLENGE WRAPPED · ${data.profile.year}`, fx + 44, fy + 47);
 
-    // Window bar right buttons (+, -, x)
-    const btns = [
-      { cx: wx + ww - 152, fill: "#fad0e6", sym: "+" },
-      { cx: wx + ww - 98, fill: "#fff9f3", sym: "−" },
-      { cx: wx + ww - 44, fill: "#fad0e6", sym: "×" },
-    ];
-    for (const b of btns) {
+    // 3 minimalist window dots
+    const dotXs = [fx + fw - 134, fx + fw - 90, fx + fw - 46];
+    dotXs.forEach((cx, i) => {
       ctx.beginPath();
-      ctx.arc(b.cx, wy + 49, 21, 0, Math.PI * 2);
-      ctx.fillStyle = b.fill;
+      ctx.arc(cx, fy + 47, 15, 0, Math.PI * 2);
+      ctx.fillStyle = i === 1 ? "transparent" : "rgba(239, 88, 167, 0.28)";
       ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "#241222";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#f490c7";
       ctx.stroke();
-      ctx.fillStyle = "#241222";
-      ctx.font = '700 24px "Onest", sans-serif';
-      ctx.textAlign = "center";
-      ctx.fillText(b.sym, b.cx, wy + 50);
-    }
+    });
 
-    // 3. Avatar + Trophy + Handle
-    const [avatarImg, trophyImg] = await Promise.all([
+    // 3. Profile Header Row
+    const [avatarImg, hitCoverImg] = await Promise.all([
       loadImg(data.profile.avatar),
-      loadImg("/wrapped-assets/art/cover-trophy.png"),
+      loadImg(data.hallOfFame?.absoluteHit?.cover),
     ]);
 
-    const centerX = wx + ww / 2;
+    const padX = fx + 52;
+    const contentW = fw - 104;
+    const profY = barY + 84;
+    const avR = 48;
 
-    if (trophyImg) {
-      const th = 172;
-      const tw = trophyImg.naturalHeight > 0 ? Math.round(th * (trophyImg.naturalWidth / trophyImg.naturalHeight)) : th;
-      ctx.drawImage(trophyImg, wx + ww - tw - 48, barY + 34, tw, th);
-    }
-
-    // Circular Avatar with pink ring
-    const avY = barY + 136;
-    const avR = 76;
-    const ringGrad = ctx.createLinearGradient(centerX - avR, avY - avR, centerX + avR, avY + avR);
-    ringGrad.addColorStop(0, "#ff9ed3");
-    ringGrad.addColorStop(0.5, "#ef58a7");
-    ringGrad.addColorStop(1, "#b92d79");
+    // Avatar ring
+    const ring = ctx.createLinearGradient(padX, profY - avR, padX + avR * 2, profY + avR);
+    ring.addColorStop(0, "#ff9ed3");
+    ring.addColorStop(1, "#c93786");
     ctx.beginPath();
-    ctx.arc(centerX, avY, avR + 9, 0, Math.PI * 2);
-    ctx.fillStyle = ringGrad;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(centerX, avY, avR + 3, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff9f3";
+    ctx.arc(padX + avR, profY, avR + 5, 0, Math.PI * 2);
+    ctx.fillStyle = ring;
     ctx.fill();
 
     if (avatarImg) {
-      ctx.save();
+      drawCoverImage(ctx, avatarImg, padX, profY - avR, avR * 2, avR * 2, avR);
+    } else {
       ctx.beginPath();
-      ctx.arc(centerX, avY, avR, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(avatarImg, centerX - avR, avY - avR, avR * 2, avR * 2);
-      ctx.restore();
+      ctx.arc(padX + avR, profY, avR, 0, Math.PI * 2);
+      ctx.fillStyle = "#ef58a7";
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = '900 42px "Onest", sans-serif';
+      ctx.fillText(data.profile.username.slice(0, 1).toUpperCase(), padX + avR, profY + 2);
     }
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#c93786";
-    ctx.font = '800 32px "Onest", sans-serif';
-    ctx.fillText(`@${data.profile.username}`, centerX, avY + 128);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '800 36px "Onest", sans-serif';
+    ctx.fillText(`@${data.profile.username}`, padX + avR * 2 + 24, profY - 14);
 
-    // 4. Headline 300 / 300
-    ctx.fillStyle = "#ef58a7";
-    ctx.font = '500 40px "Playfair Display", Georgia, serif';
-    ctx.fillText("челлендж 2026 года выполнен", centerX, avY + 206);
+    ctx.fillStyle = "#c8b2c7";
+    ctx.font = '500 22px "Onest", sans-serif';
+    ctx.fillText("ДНЕВНИК ТАНЦОРА · БЕЛГРАД", padX + avR * 2 + 24, profY + 24);
 
-    ctx.fillStyle = "#ef58a7";
-    ctx.font = '900 162px "Onest", sans-serif';
-    ctx.fillText(`${data.profile.headlinePosts} / ${data.profile.goalPosts}`, centerX, avY + 354);
+    // 4. Monumental Goal Block (300 / 300 + Followers Growth)
+    const goalY = profY + 112;
+    ctx.fillStyle = "#f490c7";
+    ctx.font = '800 22px "Onest", sans-serif';
+    ctx.fillText("ГОДОВОЙ ЧЕЛЛЕНДЖ ВЫПОЛНЕН", padX, goalY);
 
-    ctx.fillStyle = "#6d4765";
-    ctx.font = 'italic 400 34px "Playfair Display", Georgia, serif';
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '900 104px "Onest", sans-serif';
+    ctx.fillText(`${data.profile.headlinePosts} / ${data.profile.goalPosts}`, padX, goalY + 86);
+
+    ctx.fillStyle = "#c8b2c7";
+    ctx.font = '500 25px "Onest", sans-serif';
     ctx.fillText(
-      `+${new Intl.NumberFormat("ru-RU").format(data.profile.followersGrowth)} новых подписчиков за год`,
-      centerX,
-      avY + 450
+      `публикаций · ${data.totals.reelsCount} Reels и ${data.totals.carouselsCount} каруселей`,
+      padX,
+      goalY + 160
     );
 
-    // 5. 2x3 Stat Cards Grid
-    const topEmoji = data.rhythm.topEmojis[0]?.emoji || "😅";
-    const cards = [
-      { val: fmtCompact(data.totals.views), lbl: "просмотров" },
-      { val: fmtCompact(data.totals.likes), lbl: "лайков" },
-      { val: String(data.viral.over100k), lbl: "рилсов 100K+" },
-      { val: fmtWatchTime(data.totals.videoDurationSec), lbl: "видео за год" },
-      { val: `${data.records.bestStreakDays} дней`, lbl: "лучший стрик" },
-      { val: `${topEmoji} × ${data.rhythm.topEmojis[0]?.count || 0}`, lbl: "эмодзи года" },
-    ];
-
-    const gridX = wx + 56;
-    const gridY = avY + 516;
-    const gap = 24;
-    const cardW = (ww - 112 - gap) / 2;
-    const cardH = 162;
-
-    cards.forEach((c, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const x = gridX + col * (cardW + gap);
-      const y = gridY + row * (cardH + gap);
-
-      roundRectPath(ctx, x, y, cardW, cardH, 28);
-      ctx.fillStyle = "#fde7f3";
+    if (data.profile.followersGrowth > 0) {
+      const pillW = 304;
+      const pillH = 82;
+      const pillX = fx + fw - 52 - pillW;
+      const pillY = goalY + 40;
+      roundRectPath(ctx, pillX, pillY, pillW, pillH, 22);
+      ctx.fillStyle = "rgba(239, 88, 167, 0.16)";
       ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "#241222";
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#f490c7";
       ctx.stroke();
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "#c93786";
-      ctx.font = '900 54px "Onest", sans-serif';
-      ctx.fillText(c.val, x + cardW / 2, y + 66);
-
-      ctx.fillStyle = "#6d4765";
-      ctx.font = '500 26px "Playfair Display", Georgia, serif';
-      ctx.fillText(c.lbl, x + cardW / 2, y + 122);
-    });
-
-    // 6. Top fan & footer inside window
-    const topFan = data.community.topCommenters[0];
-    if (topFan) {
-      ctx.fillStyle = "#6d4765";
-      ctx.font = 'italic 400 28px "Playfair Display", Georgia, serif';
+      ctx.fillStyle = "#ff97cf";
+      ctx.font = '900 34px "Onest", sans-serif';
+      ctx.fillText(`+${fmtInt(data.profile.followersGrowth)}`, pillX + pillW / 2, pillY + 30);
+      ctx.fillStyle = "#e6d4e6";
+      ctx.font = '600 17px "Onest", sans-serif';
       ctx.fillText(
-        `Главный фанат года: @${topFan.username} (${topFan.count} комм.)`,
-        centerX,
-        wy + wh - 66
+        `подписчиков (${fmtInt(data.profile.startFollowers)} → ${fmtInt(data.profile.currentFollowers)})`,
+        pillX + pillW / 2,
+        pillY + 60
       );
     }
 
-    // Bottom external footer
-    ctx.fillStyle = "rgba(36, 18, 34, 0.85)";
+    // 5. Signature Pink Reach Banner (5 249 676 Views + Likes/Comments/Watch Time)
+    const reachY = goalY + 236;
+    const reachH = 264;
+    roundRectPath(ctx, padX, reachY, contentW, reachH, 32);
+    const pinkCard = ctx.createLinearGradient(padX, reachY, padX + contentW, reachY + reachH);
+    pinkCard.addColorStop(0, "#f56cb6");
+    pinkCard.addColorStop(1, "#c73584");
+    ctx.fillStyle = pinkCard;
+    ctx.fill();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.font = '800 22px "Onest", sans-serif';
+    ctx.fillText("СУММАРНЫЕ ПРОСМОТРЫ ЗА 2026 ГОД", padX + 40, reachY + 48);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '900 104px "Onest", sans-serif';
+    ctx.fillText(fmtInt(data.totals.views), padX + 40, reachY + 122);
+
+    // Divider inside reach banner
+    ctx.beginPath();
+    ctx.moveTo(padX + 40, reachY + 186);
+    ctx.lineTo(padX + contentW - 40, reachY + 186);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.stroke();
+
+    const subStats = [
+      `${fmtInt(data.totals.likes)} лайков`,
+      `${fmtInt(data.totals.comments)} комментариев`,
+      `${fmtWatchTime(data.totals.videoDurationSec)} видео`,
+    ];
+    ctx.font = '700 25px "Onest", sans-serif';
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.fillText(subStats[0], padX + 40, reachY + 226);
+    ctx.textAlign = "center";
+    ctx.fillText(subStats[1], padX + contentW / 2, reachY + 226);
+    ctx.textAlign = "right";
+    ctx.fillText(subStats[2], padX + contentW - 40, reachY + 226);
+
+    // 6. 2x2 Meaningful Milestones & Discipline Grid
+    const gridY = reachY + reachH + 34;
+    const gap = 22;
+    const tileW = (contentW - gap) / 2;
+    const tileH = 176;
+    const peakMonthName = MONTH_NAMES[data.rhythm.peakMonthIndex] || "Ноябрь";
+    const peakMonthCount = data.rhythm.byMonth[data.rhythm.peakMonthIndex] || 0;
+
+    const tiles = [
+      {
+        eyebrow: "ВИРУСНЫЙ КЛУБ",
+        big: `${data.viral.over10k} рилсов 10K+`,
+        sub: `${data.viral.over100k} пробили 100K+ · ${data.viral.over1m} миллионник`,
+      },
+      {
+        eyebrow: "ЖЕЛЕЗНАЯ ДИСЦИПЛИНА",
+        big: `${data.records.bestStreakDays} дней подряд`,
+        sub: `лучший стрик · ${data.records.uniquePostingDays} активных дней`,
+      },
+      {
+        eyebrow: "РЕКОРД ЗА ОДИН ДЕНЬ",
+        big: `${data.records.maxPostsInDay} публикаций`,
+        sub: "18 октября · в день миллионника",
+      },
+      {
+        eyebrow: "ПИК ПРОДУКТИВНОСТИ",
+        big: `${peakMonthName} · ${peakMonthCount}`,
+        sub: `${data.rhythm.nightPostsCount} ночных поста (23:00–02:00)`,
+      },
+    ];
+
+    tiles.forEach((tile, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const tx = padX + col * (tileW + gap);
+      const ty = gridY + row * (tileH + gap);
+
+      roundRectPath(ctx, tx, ty, tileW, tileH, 26);
+      ctx.fillStyle = "rgba(255, 249, 243, 0.055)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(244, 144, 199, 0.28)";
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f490c7";
+      ctx.font = '800 18px "Onest", sans-serif';
+      ctx.fillText(tile.eyebrow, tx + 28, ty + 42);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '900 40px "Onest", sans-serif';
+      ctx.fillText(tile.big, tx + 28, ty + 96);
+
+      ctx.fillStyle = "#c8b2c7";
+      ctx.font = '500 19px "Onest", sans-serif';
+      ctx.fillText(tile.sub, tx + 28, ty + 140);
+    });
+
+    // 7. Featured #1 Million-View Reel Card Strip (with real cover!)
+    const hitY = gridY + tileH * 2 + gap + 34;
+    const hitH = 228;
+    roundRectPath(ctx, padX, hitY, contentW, hitH, 30);
+    ctx.fillStyle = "rgba(255, 249, 243, 0.08)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(244, 144, 199, 0.44)";
+    ctx.stroke();
+
+    const thumbW = 136;
+    const thumbH = 180;
+    const thumbX = padX + 26;
+    const thumbY = hitY + (hitH - thumbH) / 2;
+    if (hitCoverImg) {
+      drawCoverImage(ctx, hitCoverImg, thumbX, thumbY, thumbW, thumbH, 18);
+    } else {
+      roundRectPath(ctx, thumbX, thumbY, thumbW, thumbH, 18);
+      ctx.fillStyle = "#2f1738";
+      ctx.fill();
+    }
+    roundRectPath(ctx, thumbX, thumbY, thumbW, thumbH, 18);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.stroke();
+
+    const hitTextX = thumbX + thumbW + 30;
+    const hit = data.hallOfFame.absoluteHit;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ff97cf";
+    ctx.font = '800 20px "Onest", sans-serif';
+    ctx.fillText("АБСОЛЮТНЫЙ ХИТ ГОДА · #1 ПО ПРОСМОТРАМ И ЛАЙКАМ", hitTextX, hitY + 56);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '900 54px "Onest", sans-serif';
+    ctx.fillText(`${fmtCompact(hit.views)} просм.`, hitTextX, hitY + 116);
+
+    ctx.fillStyle = "#e6d4e6";
     ctx.font = '700 26px "Onest", sans-serif';
-    ctx.fillText("marta-challenge.onrender.com/wrapped", W / 2, H - 110);
+    ctx.fillText(
+      `${fmtCompact(hit.likes)} лайков  ·  ${fmtInt(hit.comments)} комментариев  ·  18 октября`,
+      hitTextX,
+      hitY + 174
+    );
+
+    // 8. Clean Editorial Footer
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(250, 208, 230, 0.85)";
+    ctx.font = '700 25px "Onest", sans-serif';
+    ctx.fillText("marta-challenge.onrender.com", W / 2, H - 82);
   }
 
   async function downloadStoryPng(data) {

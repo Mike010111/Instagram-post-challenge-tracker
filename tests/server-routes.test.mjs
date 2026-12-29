@@ -43,20 +43,22 @@ async function startTestServer(port) {
   return proc;
 }
 
-test("serves / with Wrapped banner, /wrapped with HTML, and /404 for unknown routes", async () => {
+test("serves / with locked Wrapped banner, /wrapped directly as programmer backdoor, and /404 for unknown routes", async () => {
   const port = 34567;
   const server = await startTestServer(port);
   try {
     const rootRes = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(rootRes.status, 200);
     const rootHtml = await rootRes.text();
-    assert.ok(rootHtml.includes('href="/wrapped"'), "Root page must link to /wrapped");
+    assert.ok(rootHtml.includes('id="wrapped-banner"'), "Root page must render wrapped banner");
+    assert.ok(rootHtml.includes('is-locked'), "Root banner must start locked until 300/300");
+    assert.ok(!rootHtml.includes('href="/wrapped"'), "Locked root HTML must not expose direct /wrapped link");
 
     const wrappedRes = await fetch(`http://127.0.0.1:${port}/wrapped`);
     assert.equal(wrappedRes.status, 200);
     assert.ok(
       (wrappedRes.headers.get("content-type") || "").includes("text/html"),
-      "/wrapped must return text/html"
+      "/wrapped backdoor must return text/html directly"
     );
 
     const missingRes = await fetch(`http://127.0.0.1:${port}/nonexistent-route-xyz`);

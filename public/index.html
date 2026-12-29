@@ -67,26 +67,30 @@
       </div>
     </header>
 
-    <a class="wrapped-banner" href="/wrapped" aria-label="Открыть итоги 2026 года">
+    <section id="wrapped-banner" class="wrapped-banner is-locked" aria-label="Итоги 2026 года">
       <div class="wrapped-banner__left">
-        <span class="wrapped-banner__badge">
-          <svg class="wrapped-banner__sparkle" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 1.5C13.3 9 15 10.7 22.5 12C15 13.3 13.3 15 12 22.5C10.7 15 9 13.3 1.5 12C9 10.7 10.7 9 12 1.5Z" fill="currentColor" />
+        <span id="wrapped-badge" class="wrapped-banner__badge">
+          <svg class="wrapped-banner__lock" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="4" y="9" width="12" height="8.5" rx="2.2" stroke="currentColor" stroke-width="1.8" />
+            <path d="M6.8 9V6.5a3.2 3.2 0 1 1 6.4 0V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           </svg>
-          2026 WRAPPED
+          <span>2026 WRAPPED · ЗАБЛОКИРОВАНО</span>
         </span>
         <div class="wrapped-banner__copy">
-          <strong class="wrapped-banner__title">Итоги 2026 готовы!</strong>
-          <span class="wrapped-banner__sub">300 единиц контента · 5.25M+ просмотров, рекорды, лучшие рилсы и главные фанаты</span>
+          <strong id="wrapped-title" class="wrapped-banner__title">Итоги 2026 уже готовы!</strong>
+          <span id="wrapped-sub" class="wrapped-banner__sub">Откроются автоматически, как только счётчик дойдёт до 300 / 300</span>
         </div>
       </div>
-      <span class="wrapped-banner__cta">
-        <span>Смотреть итоги</span>
-        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M4.5 10H15.5M11 5.5L15.5 10L11 14.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </span>
-    </a>
+      <div id="wrapped-action-slot" class="wrapped-banner__action">
+        <button id="wrapped-locked-btn" class="wrapped-banner__cta wrapped-banner__cta--locked" type="button" aria-label="Итоги откроются после 300 публикаций">
+          <svg class="wrapped-banner__lock-btn" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="4" y="9" width="12" height="8.5" rx="2.2" stroke="currentColor" stroke-width="1.9" />
+            <path d="M6.8 9V6.5a3.2 3.2 0 1 1 6.4 0V9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
+          <span>Откроется на 300 / 300</span>
+        </button>
+      </div>
+    </section>
 
     <section class="stage-grid" aria-label="Главные показатели челленджа">
       <article class="card progress-card">

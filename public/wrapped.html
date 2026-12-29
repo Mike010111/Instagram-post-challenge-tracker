@@ -9,10 +9,11 @@
   <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/wrapped.css" />
 </head>
 <body data-theme="pink">
+  <audio id="bg-music" src="/wrapped-assets/audio/wrapped-theme.m4a" loop preload="auto"></audio>
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
   <div id="wrapped-app" class="wrapped-app">
@@ -24,6 +25,12 @@
           <span>@romejkomart · 2026 WRAPPED</span>
         </a>
         <div class="chrome-actions">
+          <button id="btn-sound" class="sound-pill interactive" type="button" aria-pressed="false" aria-label="Включить или выключить музыку">
+            <span class="sound-eq" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+            <span id="sound-label">Звук</span>
+          </button>
           <span id="slide-counter" class="chrome-counter" aria-live="polite">1 / 15</span>
           <a id="btn-close" class="chrome-close interactive" href="/" aria-label="Закрыть и вернуться к трекеру">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
