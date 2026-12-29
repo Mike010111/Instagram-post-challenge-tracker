@@ -477,6 +477,7 @@ body {
   letter-spacing: -0.015em;
   color: var(--pink-deep);
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 .hero-num {
@@ -509,6 +510,7 @@ body {
   letter-spacing: -0.015em;
   color: var(--pink-hero);
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 .compare-note {
@@ -836,22 +838,24 @@ body {
 }
 
 .emoji-runners__list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
 .emoji-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 3px 9px;
+  padding: 4px 6px;
   border-radius: 999px;
   background: #ffffff;
   border: 1.3px solid rgba(36, 18, 34, 0.18);
   font-size: 0.76rem;
   font-weight: 700;
   color: var(--ink);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -938,6 +942,7 @@ body {
   font-size: 0.84rem;
   line-height: 1.38;
   color: var(--ink);
+  text-wrap: pretty;
 }
 
 /* --- Slide 9: 12-Month Bar Chart & Night Owl --- */
@@ -999,6 +1004,8 @@ body {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-muted);
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 .rhythm-grid {
@@ -1042,6 +1049,7 @@ body {
 .hof-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
@@ -1051,6 +1059,8 @@ body {
   font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.01em;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
 .reel-hero {
@@ -1160,8 +1170,10 @@ body {
 
 .ig-link-btn--sm {
   width: 100%;
+  margin-top: auto;
   padding: 7px 10px;
   font-size: 0.72rem;
+  white-space: nowrap;
 }
 
 .reel-duo {
@@ -1254,7 +1266,8 @@ body {
   font-size: 0.72rem;
   font-weight: 800;
   color: var(--pink-deep);
-  line-height: 1.25;
+  line-height: 1.28;
+  text-wrap: balance;
 }
 
 /* --- Slide 13: Redacted Top-1 + Pixel-Accurate Instagram Comment Card (Top-2) --- */
@@ -1777,6 +1790,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.ep-reach-sub span {
+  white-space: nowrap;
+}
+
 .ep-metrics-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1987,6 +2004,30 @@ body {
   .censored-strip__bar {
     font-size: 0.64rem;
     padding: 3px 7px;
+  }
+
+  .stat-pill {
+    font-size: 0.74rem;
+    padding: 5px 10px;
+  }
+
+  .emoji-runners__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hof-badge {
+    font-size: 0.7rem;
+    padding: 5px 10px;
+  }
+
+  .ig-link-btn--sm {
+    font-size: 0.68rem;
+    padding: 6px 8px;
+  }
+
+  .peak-day-card__num {
+    font-size: 0.96rem;
+    white-space: nowrap;
   }
 
   .month-chart {

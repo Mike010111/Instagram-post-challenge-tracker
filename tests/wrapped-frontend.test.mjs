@@ -78,13 +78,15 @@ test("uses unified Onest typography with zero italic or Playfair Display anywher
   assert.ok(!poster.includes("Playfair") && !poster.includes("italic"), "wrapped-poster.js must use Onest with zero italic");
 });
 
-test("wires full asset preloader, Web Audio GainNode crossfade, no sound buttons, and live Reels autoplay", () => {
+test("wires full asset preloader, per-slide Web Audio crossfade, Slide 12 auto-alternation, and no synthetic theme", () => {
   const html = fs.readFileSync(path.resolve(__dirname, "..", "public", "wrapped.html"), "utf8");
   assert.ok(html.includes('id="wrapped-preloader"'), "must render preloader until all media is ready");
   assert.ok(!html.includes('id="btn-sound"'), "must not show sound toggle button in header");
   assert.ok(wrappedSource.includes("preloadAllAssets"), "must preload all images, audio, and videos before opening");
-  assert.ok(wrappedSource.includes("createMediaElementSource") && wrappedSource.includes("linearRampToValueAtTime"), "must use Web Audio GainNode smooth crossfade");
-  assert.ok(wrappedSource.includes("duckBgMusic") && wrappedSource.includes("playReelWithCrossfade"), "must smoothly duck bg music when Reel plays");
+  assert.ok(!wrappedSource.includes("wrapped-theme.m4a"), "synthetic background theme must be removed");
+  assert.ok(wrappedSource.includes("SLIDE_AUDIO_MANIFEST_URL") && wrappedSource.includes("startSlideTrack"), "must wire per-slide soundtrack preloader and player");
+  assert.ok(wrappedSource.includes("createMediaElementSource") && wrappedSource.includes("linearRampToValueAtTime"), "must use Web Audio GainNode smooth fade-in/fade-out");
+  assert.ok(wrappedSource.includes("startMiniReelAt") && wrappedSource.includes("activeMiniSequence"), "Slide 12 must auto-alternate between the two Reels");
   assert.ok(!wrappedSource.includes("со звуком"), "must not emphasize sound in CTA copy");
   assert.ok(!wrappedSource.includes("js-reel-sound") && !wrappedSource.includes("mini-play-btn"), "must not render sound buttons on Reels");
   assert.ok(wrappedSource.includes("avgViewsPerReel"), "must show average views per Reel");

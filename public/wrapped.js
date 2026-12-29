@@ -9,9 +9,11 @@
   ];
   const MONTHS_SHORT = ["Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"];
 
-  const BG_AUDIO_URL = "/wrapped-assets/audio/wrapped-theme.m4a";
-  const BG_TARGET_VOL = 0.34;
+  const SLIDE_AUDIO_MANIFEST_URL = "/wrapped-assets/audio/manifest.json";
+  const SLIDE_AUDIO_TARGET_VOL = 0.62;
   const REEL_TARGET_VOL = 0.92;
+  const FADE_IN_SEC = 1.05;
+  const FADE_OUT_SEC = 0.95;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasGsap = typeof window.gsap !== "undefined";
@@ -38,28 +40,32 @@
   let confettiRafId = null;
 
   // --- Preloaded Media Registry (100% ready in RAM before Slide 1 opens) ---
-  let bgAudioRawBuffer = null;
-  let bgAudioBlobUrl = null;
-  const videoCache = new Map(); // videoPath -> { videoEl, blobUrl, gainNode, sourceConnected, pauseTimer }
+  let slideAudioManifest = {}; // slideNum (1..15) -> audioUrl
+  const slideAudioRawMap = new Map(); // slideNum -> ArrayBuffer
+  const slideAudioDecodedMap = new Map(); // slideNum -> AudioBuffer
+  const slideAudioDecodePending = new Map(); // slideNum -> Promise<AudioBuffer|null>
+  const videoCache = new Map(); // videoPath -> { videoEl, blobUrl, gainNode, sourceConnected, pauseTimer, onEnded, onTimeUpdate }
+  // Keep detached <video> elements connected off-screen so WebKit/Safari finishes smooth Web Audio fade-outs cleanly
+  const videoHoldingPen = document.createElement("div");
+  videoHoldingPen.setAttribute("aria-hidden", "true");
+  videoHoldingPen.style.cssText =
+    "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;left:-9999px;top:-9999px;";
+  document.body.appendChild(videoHoldingPen);
 
-  // --- Web Audio API Sample-Accurate Crossfade Engine (Yandex Music Wrapped style) ---
+  // --- Web Audio API Sample-Accurate Per-Slide & Reels Crossfade Engine ---
   let audioCtx = null;
-  let bgGainNode = null;
-  let bgSourceNode = null;
-  let bgAudioStarted = false;
   let audioUnlocked = false;
-  let bgFallbackAudio = null;
+  let slideAudioSessionId = 0;
+  let activeSlideTrack = null; // { slideNum, src, gain, loopTimer, stopTimer }
   let activeReelEntry = null;
   let activeMiniCardMedia = null;
+  let activeMiniSequence = null; // { paths: string[], mediaEls: HTMLElement[], currentIdx: number }
 
   function ensureAudioContext() {
     if (audioCtx) return audioCtx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
     audioCtx = new AudioCtx();
-    bgGainNode = audioCtx.createGain();
-    bgGainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-    bgGainNode.connect(audioCtx.destination);
     return audioCtx;
   }
 
@@ -90,80 +96,165 @@
     }
   }
 
-  async function startBgMusicGraph(initialTargetVol = BG_TARGET_VOL) {
-    const ctx = ensureAudioContext();
-    if (ctx && bgAudioRawBuffer) {
-      if (ctx.state === "suspended") {
-        await ctx.resume().catch(() => {});
-      }
-      if (!bgAudioStarted) {
-        bgAudioStarted = true;
+  function stopActiveSlideTrack(fadeSec = FADE_OUT_SEC) {
+    slideAudioSessionId += 1;
+    const cur = activeSlideTrack;
+    activeSlideTrack = null;
+    if (!cur) return;
+
+    if (cur.loopTimer) {
+      clearTimeout(cur.loopTimer);
+      cur.loopTimer = null;
+    }
+    if (cur.stopTimer) {
+      clearTimeout(cur.stopTimer);
+      cur.stopTimer = null;
+    }
+
+    if (audioCtx && cur.gain) {
+      rampGain(cur.gain, 0.0001, fadeSec);
+      cur.stopTimer = setTimeout(() => {
         try {
-          const decoded = await ctx.decodeAudioData(bgAudioRawBuffer.slice(0));
-          const src = ctx.createBufferSource();
-          src.buffer = decoded;
-          src.loop = true;
-          src.connect(bgGainNode);
-          src.start(0);
-          bgSourceNode = src;
-        } catch {
-          bgAudioStarted = false;
-        }
-      }
-      if (bgAudioStarted) {
-        rampGain(bgGainNode, initialTargetVol, 0.9);
-        return;
+          cur.src.stop();
+        } catch {}
+        try {
+          cur.src.disconnect();
+          cur.gain.disconnect();
+        } catch {}
+      }, Math.round(fadeSec * 1000) + 60);
+    } else {
+      try {
+        cur.src.stop();
+      } catch {}
+    }
+  }
+
+  function getDecodedSlideBuffer(slideNum) {
+    if (slideAudioDecodedMap.has(slideNum)) {
+      return Promise.resolve(slideAudioDecodedMap.get(slideNum));
+    }
+    if (slideAudioDecodePending.has(slideNum)) {
+      return slideAudioDecodePending.get(slideNum);
+    }
+    const raw = slideAudioRawMap.get(slideNum);
+    const ctx = ensureAudioContext();
+    if (!raw || !ctx) return Promise.resolve(null);
+
+    const promise = ctx
+      .decodeAudioData(raw.slice(0))
+      .then((decoded) => {
+        slideAudioDecodedMap.set(slideNum, decoded);
+        slideAudioDecodePending.delete(slideNum);
+        return decoded;
+      })
+      .catch(() => {
+        slideAudioDecodePending.delete(slideNum);
+        return null;
+      });
+    slideAudioDecodePending.set(slideNum, promise);
+    return promise;
+  }
+
+  function warmDecodeNeighbors(centerSlideNum) {
+    const targets = [centerSlideNum, centerSlideNum + 1, centerSlideNum + 2, centerSlideNum - 1];
+    for (const s of targets) {
+      if (slideAudioRawMap.has(s) && !slideAudioDecodedMap.has(s)) {
+        getDecodedSlideBuffer(s);
       }
     }
-
-    // Fallback if Web Audio API decode unavailable
-    if (bgAudioBlobUrl) {
-      if (!bgFallbackAudio) {
-        bgFallbackAudio = new Audio(bgAudioBlobUrl);
-        bgFallbackAudio.loop = true;
-        bgFallbackAudio.volume = 0;
-      }
-      if (bgFallbackAudio.paused) {
-        bgFallbackAudio.play().catch(() => {});
-      }
-      if (hasGsap) {
-        window.gsap.to(bgFallbackAudio, { volume: initialTargetVol, duration: 0.9, ease: "power2.inOut" });
-      } else {
-        bgFallbackAudio.volume = initialTargetVol;
+    // Keep decoded PCM memory light on mobile by evicting buffers far from current slide
+    for (const cachedSlide of [...slideAudioDecodedMap.keys()]) {
+      if (Math.abs(cachedSlide - centerSlideNum) > 4 && cachedSlide !== 1) {
+        slideAudioDecodedMap.delete(cachedSlide);
       }
     }
   }
 
-  function duckBgMusic(durationSec = 0.85) {
-    if (audioCtx && bgGainNode && bgAudioStarted) {
-      rampGain(bgGainNode, 0.0001, durationSec);
-    } else if (bgFallbackAudio) {
-      if (hasGsap) {
-        window.gsap.to(bgFallbackAudio, { volume: 0, duration: durationSec, ease: "power2.out" });
-      } else {
-        bgFallbackAudio.volume = 0;
-      }
+  function launchBufferLoop(ctx, buffer, slideNum, mySession) {
+    const launchIteration = () => {
+      if (mySession !== slideAudioSessionId) return;
+      const now = ctx.currentTime;
+      const dur = Math.max(0.5, buffer.duration);
+      const fadeIn = Math.min(FADE_IN_SEC, dur * 0.25);
+      const fadeOut = Math.min(FADE_OUT_SEC, dur * 0.25);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(SLIDE_AUDIO_TARGET_VOL, now + fadeIn);
+
+      const fadeOutStart = Math.max(now + fadeIn + 0.05, now + dur - fadeOut);
+      gain.gain.setValueAtTime(SLIDE_AUDIO_TARGET_VOL, fadeOutStart);
+      gain.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now, 0);
+
+      const nextDelayMs = Math.max(250, Math.round((dur - 0.14) * 1000));
+      const trackObj = { slideNum, src, gain, loopTimer: null, stopTimer: null };
+      activeSlideTrack = trackObj;
+
+      trackObj.loopTimer = setTimeout(() => {
+        if (mySession !== slideAudioSessionId) return;
+        const prevSrc = src;
+        const prevGain = gain;
+        setTimeout(() => {
+          try {
+            prevSrc.stop();
+          } catch {}
+          try {
+            prevSrc.disconnect();
+            prevGain.disconnect();
+          } catch {}
+        }, 220);
+        launchIteration();
+      }, nextDelayMs);
+    };
+
+    launchIteration();
+  }
+
+  async function startSlideTrack(slideNum) {
+    stopActiveSlideTrack(FADE_OUT_SEC);
+    warmDecodeNeighbors(slideNum);
+    if (!audioUnlocked || !slideAudioRawMap.has(slideNum)) return;
+
+    const mySession = slideAudioSessionId;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+
+    // Fast synchronous path when already decoded and AudioContext is running (0ms latency)
+    const cached = slideAudioDecodedMap.get(slideNum);
+    if (cached && ctx.state === "running") {
+      launchBufferLoop(ctx, cached, slideNum, mySession);
+      return;
+    }
+
+    if (ctx.state === "suspended") {
+      await ctx.resume().catch(() => {});
+    }
+    if (mySession !== slideAudioSessionId) return;
+
+    const buffer = cached || (await getDecodedSlideBuffer(slideNum));
+    if (!buffer || mySession !== slideAudioSessionId) return;
+    launchBufferLoop(ctx, buffer, slideNum, mySession);
+  }
+
+  function detachReelListeners(entry) {
+    if (!entry) return;
+    if (entry.onEnded) {
+      entry.videoEl.removeEventListener("ended", entry.onEnded);
+      entry.onEnded = null;
+    }
+    if (entry.onTimeUpdate) {
+      entry.videoEl.removeEventListener("timeupdate", entry.onTimeUpdate);
+      entry.onTimeUpdate = null;
     }
   }
 
-  function restoreBgMusic(durationSec = 0.95) {
-    if (!audioUnlocked) return;
-    if (audioCtx && bgGainNode && bgAudioStarted) {
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
-      rampGain(bgGainNode, BG_TARGET_VOL, durationSec);
-    } else if (bgFallbackAudio) {
-      if (bgFallbackAudio.paused) bgFallbackAudio.play().catch(() => {});
-      if (hasGsap) {
-        window.gsap.to(bgFallbackAudio, { volume: BG_TARGET_VOL, duration: durationSec, ease: "power2.inOut" });
-      } else {
-        bgFallbackAudio.volume = BG_TARGET_VOL;
-      }
-    }
-  }
-
-  function stopActiveReel(shouldRestoreBg = true) {
+  function stopActiveReel(fadeSec = 0.65) {
     if (activeMiniCardMedia) {
       activeMiniCardMedia.classList.remove("is-playing");
       activeMiniCardMedia = null;
@@ -173,38 +264,39 @@
     activeReelEntry = null;
 
     if (entry) {
+      detachReelListeners(entry);
       if (entry.pauseTimer) {
         clearTimeout(entry.pauseTimer);
         entry.pauseTimer = null;
       }
       if (entry.gainNode && audioCtx) {
-        rampGain(entry.gainNode, 0.0001, 0.45);
+        rampGain(entry.gainNode, 0.0001, fadeSec);
         entry.pauseTimer = setTimeout(() => {
           try {
             entry.videoEl.pause();
           } catch {}
           entry.pauseTimer = null;
-        }, 470);
+        }, Math.round(fadeSec * 1000) + 30);
       } else {
         try {
           entry.videoEl.pause();
         } catch {}
       }
     }
-
-    if (shouldRestoreBg) {
-      restoreBgMusic(0.95);
-    }
   }
 
-  function playReelWithCrossfade(videoPath, miniMediaEl = null) {
+  function playReelWithCrossfade(videoPath, miniMediaEl = null, options = {}) {
     const entry = videoCache.get(videoPath);
     if (!entry) return;
 
-    // Fade out any other playing reel without bringing bg music back
+    const { loop = true, onComplete = null } = options;
+
+    // Smoothly fade out any slide music or other playing reel
+    stopActiveSlideTrack(FADE_OUT_SEC);
     if (activeReelEntry && activeReelEntry !== entry) {
-      stopActiveReel(false);
+      stopActiveReel(0.55);
     }
+    detachReelListeners(entry);
     if (entry.pauseTimer) {
       clearTimeout(entry.pauseTimer);
       entry.pauseTimer = null;
@@ -225,13 +317,44 @@
     }
 
     attachVideoToAudioGraph(entry);
+    entry.videoEl.loop = Boolean(loop);
     try {
       entry.videoEl.currentTime = 0;
     } catch {}
 
+    // Smooth fade-out right before clip ends / loops, and fresh fade-in when loop wraps
+    let isFadingOutEdge = false;
+    entry.onTimeUpdate = () => {
+      if (activeReelEntry !== entry || !entry.gainNode || !audioCtx || !audioUnlocked) return;
+      const dur = entry.videoEl.duration;
+      const t = entry.videoEl.currentTime;
+      if (!Number.isFinite(dur) || dur <= 1.2) return;
+      const remaining = dur - t;
+      if (remaining <= 0.65 && !isFadingOutEdge) {
+        isFadingOutEdge = true;
+        rampGain(entry.gainNode, 0.0001, Math.max(0.2, remaining));
+      } else if (loop && t < 0.35 && isFadingOutEdge) {
+        isFadingOutEdge = false;
+        rampGain(entry.gainNode, REEL_TARGET_VOL, 0.85);
+      }
+    };
+    entry.videoEl.addEventListener("timeupdate", entry.onTimeUpdate);
+
+    if (!loop && typeof onComplete === "function") {
+      entry.onEnded = () => {
+        if (activeReelEntry !== entry) return;
+        detachReelListeners(entry);
+        if (activeMiniCardMedia === miniMediaEl && miniMediaEl) {
+          miniMediaEl.classList.remove("is-playing");
+          activeMiniCardMedia = null;
+        }
+        activeReelEntry = null;
+        onComplete();
+      };
+      entry.videoEl.addEventListener("ended", entry.onEnded);
+    }
+
     if (audioUnlocked) {
-      // Yandex Music Wrapped crossfade: call play() synchronously inside gesture stack
-      duckBgMusic(0.85);
       entry.videoEl.muted = false;
       entry.videoEl.volume = 1;
       if (entry.gainNode && audioCtx) {
@@ -242,10 +365,9 @@
       if (p && typeof p.then === "function") {
         p.then(() => {
           if (activeReelEntry === entry && entry.gainNode && audioCtx) {
-            rampGain(entry.gainNode, REEL_TARGET_VOL, 1.0);
+            rampGain(entry.gainNode, REEL_TARGET_VOL, 0.95);
           }
         }).catch(() => {
-          // Graceful muted fallback if browser blocked unmuted autoplay
           entry.videoEl.muted = true;
           entry.videoEl.play().catch(() => {});
         });
@@ -257,7 +379,25 @@
     }
   }
 
-  function unlockAudioOnFirstGesture(nextSlideHasAutoplayVideo) {
+  function startMiniReelAt(idx) {
+    if (!activeMiniSequence) return;
+    const { paths, mediaEls } = activeMiniSequence;
+    const safeIdx = idx % paths.length;
+    const vPath = paths[safeIdx];
+    const mediaEl = mediaEls[safeIdx];
+    if (!vPath || !mediaEl) return;
+    activeMiniSequence.currentIdx = safeIdx;
+    playReelWithCrossfade(vPath, mediaEl, {
+      loop: false,
+      onComplete: () => {
+        if (!activeMiniSequence) return;
+        const nextIdx = (safeIdx + 1) % paths.length;
+        startMiniReelAt(nextIdx);
+      },
+    });
+  }
+
+  function unlockAudioOnFirstGesture(willNavigate = true) {
     if (audioUnlocked) {
       if (audioCtx && audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
@@ -265,8 +405,21 @@
       return;
     }
     audioUnlocked = true;
-    const initialBgVol = nextSlideHasAutoplayVideo ? 0.0001 : BG_TARGET_VOL;
-    startBgMusicGraph(initialBgVol);
+    const ctx = ensureAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    // If the gesture did not change slides (e.g. first tap/move on Slide 1), fade in current slide immediately
+    if (!willNavigate && hasRendered) {
+      const slide = slides[currentIndex];
+      if (slide?.heroVideoPath) {
+        playReelWithCrossfade(slide.heroVideoPath, null, { loop: true });
+      } else if (Array.isArray(slide?.miniVideoPaths) && activeMiniSequence) {
+        startMiniReelAt(activeMiniSequence.currentIdx || 0);
+      } else {
+        startSlideTrack(currentIndex + 1);
+      }
+    }
   }
 
   // --- Full Asset Preloader (Images + Soundtrack + All 4 MP4 Videos into RAM) ---
@@ -353,19 +506,31 @@
         gainNode: null,
         sourceConnected: false,
         pauseTimer: null,
+        onEnded: null,
+        onTimeUpdate: null,
       });
     } catch {
       // Non-fatal: slide falls back to local cover image
     }
   }
 
-  async function preloadAudioTrack() {
+  async function fetchSlideAudioManifest() {
     try {
-      const res = await fetch(BG_AUDIO_URL);
+      const res = await fetch(SLIDE_AUDIO_MANIFEST_URL);
+      if (!res.ok) return {};
+      const json = await res.json();
+      return json && typeof json.tracks === "object" ? json.tracks : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async function preloadSlideTrack(slideNum, url) {
+    try {
+      const res = await fetch(url);
       if (!res.ok) return;
       const arrayBuf = await res.arrayBuffer();
-      bgAudioRawBuffer = arrayBuf;
-      bgAudioBlobUrl = URL.createObjectURL(new Blob([arrayBuf], { type: "audio/mp4" }));
+      slideAudioRawMap.set(Number(slideNum), arrayBuf);
     } catch {
       // Non-fatal
     }
@@ -381,7 +546,10 @@
     registerCover(data.hallOfFame?.mostDiscussed);
     for (const r of data.hallOfFame?.runnersUp || []) registerCover(r);
 
-    const totalTasks = images.length + videos.length + 1;
+    slideAudioManifest = await fetchSlideAudioManifest();
+    const audioEntries = Object.entries(slideAudioManifest).filter(([, url]) => typeof url === "string" && url);
+
+    const totalTasks = images.length + videos.length + audioEntries.length;
     let completed = 0;
     const tick = () => {
       completed += 1;
@@ -389,7 +557,7 @@
     };
 
     const tasks = [
-      preloadAudioTrack().finally(tick),
+      ...audioEntries.map(([slideNum, url]) => preloadSlideTrack(slideNum, url).finally(tick)),
       ...images.map((u) => preloadImage(u).finally(tick)),
       ...videos.map((v) => preloadVideoIntoCache(v, coverByVideo.get(v)).finally(tick)),
     ];
@@ -609,7 +777,7 @@
           <span class="handle-tag" data-stagger>@${esc(p.username)}</span>
           <h1 class="hero-num hero-num--cover" data-stagger>${p.year}<br />Wrapped!</h1>
           <p class="compare-note" data-stagger>
-            Итоги челленджа «${p.goalPosts} единиц контента». Спасибо за этот невероятный год, ${esc(p.ownerName)}!
+            Итоги челленджа «${p.goalPosts}&nbsp;единиц контента». Спасибо за&nbsp;этот невероятный год, ${esc(p.ownerName)}!
           </p>
           <button class="start-pill interactive js-next-slide" type="button" data-stagger>
             <span>Открыть итоги</span>
@@ -628,15 +796,15 @@
           <p class="hero-num" data-count-to="${p.headlinePosts}" data-count-mode="int">0</p>
           <p class="sub-line" data-stagger>единиц контента из ${p.goalPosts}</p>
           <div class="pill-row" data-stagger>
-            <span class="stat-pill"><strong>${t.reelsCount}</strong> Reels · <strong>${t.carouselsCount}</strong> каруселей</span>
+            <span class="stat-pill"><strong>${t.reelsCount}</strong>&nbsp;Reels · <strong>${t.carouselsCount}</strong>&nbsp;каруселей</span>
             ${
               p.followersGrowth > 0
-                ? `<span class="stat-pill stat-pill--accent"><strong>+${fmtInt(p.followersGrowth)}</strong> подписчиков (${fmtInt(p.startFollowers)} → ${fmtInt(p.currentFollowers)})</span>`
+                ? `<span class="stat-pill stat-pill--accent"><strong>+${fmtInt(p.followersGrowth)}</strong>&nbsp;подписчиков (${fmtInt(p.startFollowers)}&nbsp;→&nbsp;${fmtInt(p.currentFollowers)})</span>`
                 : ""
             }
           </div>
           <p class="compare-note" data-stagger>
-            В среднем новая публикация выходила каждые ${t.avgHoursBetweenPosts} ${pluralRu(t.avgHoursBetweenPosts, "час", "часа", "часов")} весь ${p.year} год
+            В&nbsp;среднем новая публикация выходила каждые ${t.avgHoursBetweenPosts}&nbsp;${pluralRu(t.avgHoursBetweenPosts, "час", "часа", "часов")} весь ${p.year}&nbsp;год
           </p>
         `,
       },
@@ -653,7 +821,7 @@
             <span class="stat-pill">Точно: <strong>${fmtInt(t.views)}</strong></span>
           </div>
           <p class="compare-note" data-stagger>
-            Это больше, чем ${belgradeMulti} населения Белграда — почти вся Сербия посмотрела твои ролики
+            Это больше, чем ${belgradeMulti}&nbsp;населения Белграда&nbsp;— почти вся Сербия посмотрела твои ролики
           </p>
         `,
       },
@@ -691,7 +859,7 @@
               .join("")}
           </div>
           <p class="compare-note" data-stagger>
-            Нажми на любую обложку, чтобы пересмотреть топовые ролики года
+            Нажми на&nbsp;любую обложку, чтобы пересмотреть топовые ролики года
           </p>
         `,
       },
@@ -705,7 +873,7 @@
           <p class="lead-line" data-stagger>Если сложить все твои видео</p>
           <p class="hero-num hero-num--md" data-stagger>${fmtWatchTime(t.videoDurationSec)}</p>
           <p class="compare-note" data-stagger>
-            ${fmtInt(t.videoDurationSec)} секунд танца, жизни и юмора — целый полнометражный фильм про твой год
+            ${fmtInt(t.videoDurationSec)}&nbsp;секунд танца, жизни и&nbsp;юмора&nbsp;— целый полнометражный фильм про&nbsp;твой год
           </p>
           <div class="pill-row" data-stagger>
             <span class="stat-pill">Самый короткий: <strong>${fmtSecShort(rec.shortestVideoSec)}</strong></span>
@@ -782,17 +950,17 @@
           <div class="streak-chain" aria-label="${rec.bestStreakDays} дней подряд">
             ${Array.from({ length: rec.bestStreakDays }, (_, i) => `<span class="streak-node js-streak-node">${i + 1}</span>`).join("")}
           </div>
-          <span class="stat-pill" data-stagger>${fmtDateRu(rec.bestStreakStart)} — ${fmtDateRu(rec.bestStreakEnd)} · всего ${rec.uniquePostingDays} активных дней</span>
+          <span class="stat-pill" data-stagger>${fmtDateRu(rec.bestStreakStart)}&nbsp;— ${fmtDateRu(rec.bestStreakEnd)} · ${rec.uniquePostingDays}&nbsp;активных дней</span>
           <div class="peak-day-card" data-stagger>
             <div class="peak-day-card__top">
-              <span class="peak-day-card__num">Рекорд: ${rec.maxPostsInDay} ${pluralRu(rec.maxPostsInDay, "пост", "поста", "постов")} за день</span>
+              <span class="peak-day-card__num">Рекорд: ${rec.maxPostsInDay}&nbsp;${pluralRu(rec.maxPostsInDay, "пост", "поста", "постов")} за&nbsp;день</span>
               <span class="peak-day-card__date">${fmtDateRu(rec.maxPostsDate)}</span>
             </div>
             <p class="peak-day-card__story">
               ${
                 rec.maxDayHadMillionReel
-                  ? `И именно в этот легендарный день вышел твой главный рилс-миллионник на ${fmtCompact(hof.absoluteHit.views)} просмотров!`
-                  : `Самый продуктивный день твоего челленджа за весь ${p.year} год!`
+                  ? `И&nbsp;именно в&nbsp;этот легендарный день вышел твой главный рилс-миллионник на&nbsp;${fmtCompact(hof.absoluteHit.views)} просмотров!`
+                  : `Самый продуктивный день твоего челленджа за&nbsp;весь ${p.year}&nbsp;год!`
               }
             </p>
           </div>
@@ -821,7 +989,7 @@
               .join("")}
           </div>
           <p class="chart-footnote" data-stagger>
-            Ноябрь (${r.byMonth[10]}) и декабрь (${r.byMonth[11]}) — ${sprintPosts} из ${p.goalPosts} публикаций за финальные 2 месяца
+            Ноябрь (${r.byMonth[10]}) и&nbsp;декабрь (${r.byMonth[11]})&nbsp;— ${sprintPosts}&nbsp;из&nbsp;${p.goalPosts} публикаций за&nbsp;финальные 2&nbsp;месяца
           </p>
           <div class="rhythm-grid" data-stagger>
             <div class="rhythm-mini">
@@ -926,7 +1094,7 @@
               .join("")}
           </div>
           <p class="compare-note" data-stagger>
-            Нажми на любой ролик, чтобы посмотреть его прямо здесь
+            Нажми на&nbsp;ролик, чтобы поставить на&nbsp;паузу или&nbsp;переключить
           </p>
         `,
       },
@@ -1035,7 +1203,7 @@
               .join("")}
           </div>
           <p class="compare-note" data-stagger>
-            Самые верные комментаторы твоего ${p.year} года — кликай, чтобы заглянуть в профиль
+            Самые верные комментаторы твоего ${p.year}&nbsp;года&nbsp;— кликай, чтобы заглянуть в&nbsp;профиль
           </p>
         `,
       },
@@ -1253,7 +1421,7 @@
       if (!seg) return;
       const idx = Number(seg.dataset.slideIdx);
       if (Number.isInteger(idx)) {
-        unlockAudioOnFirstGesture(Boolean(slides[idx]?.heroVideoPath));
+        unlockAudioOnFirstGesture(true);
         goTo(idx);
       }
     });
@@ -1283,7 +1451,7 @@
     if (startNext) {
       startNext.addEventListener("click", (e) => {
         e.stopPropagation();
-        unlockAudioOnFirstGesture(false);
+        unlockAudioOnFirstGesture(true);
         goTo(currentIndex + 1);
       });
     }
@@ -1295,29 +1463,34 @@
       if (mount && entry) {
         mount.innerHTML = "";
         mount.appendChild(entry.videoEl);
-        playReelWithCrossfade(slideDef.heroVideoPath, null);
+        playReelWithCrossfade(slideDef.heroVideoPath, null, { loop: true });
       }
-    }
-
-    // Slide 12: Mount both preloaded mini <video> nodes; click directly on video to toggle playback
-    if (Array.isArray(slideDef.miniVideoPaths)) {
+    } else if (Array.isArray(slideDef.miniVideoPaths)) {
+      // Slide 12: Mount both preloaded mini <video> nodes, auto-alternate Reel 1 -> Reel 2 -> Reel 1,
+      // while allowing manual click to pause or immediately switch (stopping the other reel)
+      const paths = [];
+      const mediaEls = [];
       slideDef.miniVideoPaths.forEach((vPath, idx) => {
         if (!vPath) return;
         const mount = stageEl.querySelector(`.js-mini-video-mount[data-mini-idx="${idx}"]`);
         const mediaWrap = stageEl.querySelector(`.js-mini-media[data-mini-idx="${idx}"]`);
         const entry = videoCache.get(vPath);
         if (mount && entry) {
+          detachReelListeners(entry);
           if (entry.pauseTimer) {
             clearTimeout(entry.pauseTimer);
             entry.pauseTimer = null;
           }
           entry.videoEl.pause();
+          entry.videoEl.loop = false;
           try {
             entry.videoEl.currentTime = 0;
           } catch {}
           mount.innerHTML = "";
           mount.appendChild(entry.videoEl);
         }
+        paths[idx] = vPath;
+        mediaEls[idx] = mediaWrap;
         if (mediaWrap) {
           const toggleMini = (e) => {
             e.stopPropagation();
@@ -1325,9 +1498,11 @@
             const curEntry = videoCache.get(vPath);
             if (!curEntry) return;
             if (activeReelEntry === curEntry && !curEntry.videoEl.paused) {
-              stopActiveReel(true);
+              // Pause currently playing reel cleanly
+              stopActiveReel(0.5);
             } else {
-              playReelWithCrossfade(vPath, mediaWrap);
+              // Stop other reel automatically & start this one, continuing alternation when done
+              startMiniReelAt(idx);
             }
           };
           mediaWrap.addEventListener("click", toggleMini);
@@ -1339,6 +1514,14 @@
           });
         }
       });
+
+      if (paths.length > 0) {
+        activeMiniSequence = { paths, mediaEls, currentIdx: 0 };
+        startMiniReelAt(0);
+      }
+    } else {
+      // Music slides (1-9, 13-15): start this slide's looped clip fresh from 0:00 with smooth fade-in
+      startSlideTrack(currentIndex + 1);
     }
 
     // Slide 15 buttons
@@ -1385,11 +1568,13 @@
     hasRendered = true;
 
     const slide = slides[currentIndex];
-    // Detach any mounted cached <video> cleanly before replacing innerHTML so it survives in videoCache!
-    stopActiveReel(!slide.heroVideoPath);
+    // Smoothly fade out any playing slide music or Reel and detach cached <video> cleanly
+    activeMiniSequence = null;
+    stopActiveReel(0.65);
+    stopActiveSlideTrack(FADE_OUT_SEC);
     for (const entry of videoCache.values()) {
-      if (entry.videoEl.parentNode) {
-        entry.videoEl.parentNode.removeChild(entry.videoEl);
+      if (entry.videoEl.parentNode && entry.videoEl.parentNode !== videoHoldingPen) {
+        videoHoldingPen.appendChild(entry.videoEl);
       }
     }
 
@@ -1417,14 +1602,14 @@
   prevBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const target = Math.max(0, currentIndex - 1);
-    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+    unlockAudioOnFirstGesture(target !== currentIndex);
     goTo(target);
   });
 
   nextBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const target = Math.min(slides.length - 1, currentIndex + 1);
-    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+    unlockAudioOnFirstGesture(target !== currentIndex);
     goTo(target);
   });
 
@@ -1433,9 +1618,20 @@
     const rect = stageShell.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
     const target = relX < 0.32 ? Math.max(0, currentIndex - 1) : Math.min(slides.length - 1, currentIndex + 1);
-    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+    unlockAudioOnFirstGesture(target !== currentIndex);
     goTo(target);
   });
+
+  // Unlock Slide 1 music immediately on first pointer gesture anywhere if user stays on current slide
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (audioUnlocked) return;
+      if (e.target.closest(".js-next-slide, #btn-prev, #btn-next, .progress-seg, .js-mini-media")) return;
+      unlockAudioOnFirstGesture(false);
+    },
+    { passive: true, once: true }
+  );
 
   let touchStartX = 0;
   let touchStartY = 0;
@@ -1457,7 +1653,7 @@
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         const target = dx < 0 ? Math.min(slides.length - 1, currentIndex + 1) : Math.max(0, currentIndex - 1);
-        unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+        unlockAudioOnFirstGesture(target !== currentIndex);
         goTo(target);
       }
     },
@@ -1469,18 +1665,18 @@
     if (e.key === "ArrowRight") {
       e.preventDefault();
       const target = Math.min(slides.length - 1, currentIndex + 1);
-      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+      unlockAudioOnFirstGesture(target !== currentIndex);
       goTo(target);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       const target = Math.max(0, currentIndex - 1);
-      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+      unlockAudioOnFirstGesture(target !== currentIndex);
       goTo(target);
     } else if (e.key === " " || e.key === "Enter") {
       if (document.activeElement && document.activeElement.closest("a, button, .interactive")) return;
       e.preventDefault();
       const target = Math.min(slides.length - 1, currentIndex + 1);
-      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
+      unlockAudioOnFirstGesture(target !== currentIndex);
       goTo(target);
     } else if (e.key === "Escape") {
       window.location.href = "/";
@@ -1493,17 +1689,9 @@
   });
 
   window.addEventListener("pagehide", () => {
-    stopActiveReel(false);
-    if (bgSourceNode) {
-      try {
-        bgSourceNode.stop();
-      } catch {}
-    }
-    if (bgFallbackAudio) {
-      try {
-        bgFallbackAudio.pause();
-      } catch {}
-    }
+    activeMiniSequence = null;
+    stopActiveReel(0.15);
+    stopActiveSlideTrack(0.15);
   });
 
   // --- Boot: Preload ALL images, soundtrack, and all 4 videos BEFORE opening Wrapped ---
@@ -1515,9 +1703,27 @@
 
       await preloadAllAssets(wrappedData);
 
+      // Warm-decode initial slide & neighbor immediately so first track starts with 0ms delay
       slides = createSlides(wrappedData);
+      const initialIdx = parseInitialSlide();
+      await Promise.all([
+        getDecodedSlideBuffer(initialIdx + 1),
+        getDecodedSlideBuffer(initialIdx + 2),
+      ]);
+
+      // If browser permits immediate AudioContext playback (e.g. arrived via click from tracker), unlock now
+      const ctx = ensureAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
+        }
+        if (ctx.state === "running") {
+          audioUnlocked = true;
+        }
+      }
+
       renderProgressBar();
-      goTo(parseInitialSlide(), true);
+      goTo(initialIdx, true);
 
       if (appEl) appEl.classList.remove("is-loading");
       if (preloaderEl) preloaderEl.classList.add("is-hidden");
