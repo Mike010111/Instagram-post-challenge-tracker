@@ -173,6 +173,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.preloader-enter-btn {
+  margin-top: 2px;
+}
+
+.preloader-enter-btn[hidden],
+.preloader-bar-track[hidden],
+.preloader-pct[hidden] {
+  display: none;
+}
+
 .wrapped-app {
   position: relative;
   z-index: 2;
@@ -564,7 +574,7 @@ body {
   border-radius: 50%;
   padding: 3px;
   background: linear-gradient(135deg, #ff9cd2, #ef58a7, #b92d79);
-  box-shadow: 0 10px 24px rgba(239, 88, 167, 0.28);
+  box-shadow: 0 10px 24px rgba(36, 18, 34, 0.16);
 }
 
 .cover-avatar {

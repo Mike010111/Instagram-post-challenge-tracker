@@ -99,6 +99,10 @@ test("wires full asset preloader, per-slide Web Audio crossfade, Slide 12 auto-a
   const initBlock = wrappedSource.slice(wrappedSource.indexOf("async function init()"));
   assert.ok(
     !initBlock.includes("await ctx.resume()"),
-    "init() must never await AudioContext.resume() before a user gesture or the preloader hangs at 100%"
+    "init() must never unconditionally await AudioContext.resume() before a user gesture"
+  );
+  assert.ok(
+    html.includes('id="btn-enter-wrapped"'),
+    "preloader must offer a clean start button when browser blocks pre-gesture audio so Slide 1 plays its track immediately"
   );
 });

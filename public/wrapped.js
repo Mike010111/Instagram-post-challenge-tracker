@@ -20,8 +20,11 @@
 
   const appEl = document.getElementById("wrapped-app");
   const preloaderEl = document.getElementById("wrapped-preloader");
+  const preloaderTitleEl = document.getElementById("preloader-title");
+  const preloaderTrackEl = document.getElementById("preloader-track");
   const preloaderFillEl = document.getElementById("preloader-fill");
   const preloaderPctEl = document.getElementById("preloader-pct");
+  const enterBtn = document.getElementById("btn-enter-wrapped");
   const stageEl = document.getElementById("slide-stage");
   const stageShell = document.getElementById("stage-shell");
   const progressBarEl = document.getElementById("progress-bar");
@@ -1660,8 +1663,17 @@
     { passive: true }
   );
 
+  let waitingForPreloaderEnter = false;
+
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (waitingForPreloaderEnter) {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        if (enterBtn) enterBtn.click();
+      }
+      return;
+    }
     if (e.key === "ArrowRight") {
       e.preventDefault();
       const target = Math.min(slides.length - 1, currentIndex + 1);
@@ -1706,12 +1718,6 @@
       slides = createSlides(wrappedData);
       const initialIdx = parseInitialSlide();
 
-      // Never block init() on AudioContext.resume() (hangs forever in Chrome/Safari before first user gesture!)
-      const ctx = ensureAudioContext();
-      if (ctx && ctx.state === "running") {
-        audioUnlocked = true;
-      }
-
       // Kick off warm-decoding for initial slide & neighbors with a short cap so preloader never stalls at 100%
       await Promise.race([
         Promise.all([
@@ -1721,11 +1727,51 @@
         new Promise((resolve) => setTimeout(resolve, 600)),
       ]);
 
-      renderProgressBar();
-      goTo(initialIdx, true);
+      const revealWrapped = () => {
+        waitingForPreloaderEnter = false;
+        renderProgressBar();
+        goTo(initialIdx, true);
+        if (appEl) appEl.classList.remove("is-loading");
+        if (preloaderEl) preloaderEl.classList.add("is-hidden");
+      };
 
-      if (appEl) appEl.classList.remove("is-loading");
-      if (preloaderEl) preloaderEl.classList.add("is-hidden");
+      // Probe quickly (100ms cap, never blocking forever!) if browser already permits audio playback
+      const ctx = ensureAudioContext();
+      if (ctx && ctx.state === "suspended") {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 100)),
+        ]);
+      }
+
+      if ((ctx && ctx.state === "running") || audioUnlocked || !enterBtn) {
+        audioUnlocked = true;
+        revealWrapped();
+      } else {
+        // Browser autoplay policy requires a user tap before audio can play:
+        // show a clean "Начать →" button inside the preloader so Slide 1 starts WITH its track immediately
+        waitingForPreloaderEnter = true;
+        if (preloaderTitleEl) preloaderTitleEl.textContent = "Итоги 2026 готовы";
+        if (preloaderTrackEl) preloaderTrackEl.hidden = true;
+        if (preloaderPctEl) preloaderPctEl.hidden = true;
+        enterBtn.hidden = false;
+
+        const handleEnter = (e) => {
+          if (e) e.stopPropagation();
+          if (!waitingForPreloaderEnter) return;
+          audioUnlocked = true;
+          const c = ensureAudioContext();
+          if (c && c.state === "suspended") {
+            c.resume().catch(() => {});
+          }
+          revealWrapped();
+        };
+
+        enterBtn.addEventListener("click", handleEnter, { once: true });
+        if (preloaderEl) {
+          preloaderEl.addEventListener("click", handleEnter, { once: true });
+        }
+      }
     } catch (err) {
       console.error("Failed to load wrapped-2026.json:", err);
       if (preloaderEl) preloaderEl.classList.add("is-hidden");
