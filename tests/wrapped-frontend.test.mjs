@@ -96,4 +96,9 @@ test("wires full asset preloader, per-slide Web Audio crossfade, Slide 12 auto-a
   assert.ok(!wrappedSource.includes("Локации:"), "Slide 9 must not place unrelated locations inside favorite weekday card");
   assert.ok(wrappedSource.includes("скрыт отделом антикрынжа"), "Slide 13 must use exact requested redacted label");
   assert.ok(!wrappedSource.includes("оставили за кадром"), "Slide 13 must omit bottom footnote");
+  const initBlock = wrappedSource.slice(wrappedSource.indexOf("async function init()"));
+  assert.ok(
+    !initBlock.includes("await ctx.resume()"),
+    "init() must never await AudioContext.resume() before a user gesture or the preloader hangs at 100%"
+  );
 });

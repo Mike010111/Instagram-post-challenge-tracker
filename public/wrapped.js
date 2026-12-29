@@ -1703,24 +1703,23 @@
 
       await preloadAllAssets(wrappedData);
 
-      // Warm-decode initial slide & neighbor immediately so first track starts with 0ms delay
       slides = createSlides(wrappedData);
       const initialIdx = parseInitialSlide();
-      await Promise.all([
-        getDecodedSlideBuffer(initialIdx + 1),
-        getDecodedSlideBuffer(initialIdx + 2),
-      ]);
 
-      // If browser permits immediate AudioContext playback (e.g. arrived via click from tracker), unlock now
+      // Never block init() on AudioContext.resume() (hangs forever in Chrome/Safari before first user gesture!)
       const ctx = ensureAudioContext();
-      if (ctx) {
-        if (ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-        if (ctx.state === "running") {
-          audioUnlocked = true;
-        }
+      if (ctx && ctx.state === "running") {
+        audioUnlocked = true;
       }
+
+      // Kick off warm-decoding for initial slide & neighbors with a short cap so preloader never stalls at 100%
+      await Promise.race([
+        Promise.all([
+          getDecodedSlideBuffer(initialIdx + 1),
+          getDecodedSlideBuffer(initialIdx + 2),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
 
       renderProgressBar();
       goTo(initialIdx, true);
