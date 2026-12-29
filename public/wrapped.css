@@ -95,6 +95,16 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+::selection {
+  background: var(--pink-pastel);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--pink-hero);
+  outline-offset: 2px;
+}
+
 #confetti-canvas {
   position: fixed;
   inset: 0;
@@ -715,14 +725,27 @@ body {
   left: 3px;
   right: 3px;
   bottom: 3px;
-  padding: 2px 3px;
+  padding: 3px 2px;
   border-radius: 6px;
-  background: rgba(20, 10, 22, 0.82);
+  background: rgba(20, 10, 22, 0.84);
   color: #fff9f3;
-  font-size: 0.62rem;
+  font-size: clamp(0.5rem, 1.45vw, 0.6rem);
   font-weight: 800;
-  text-align: center;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
   backdrop-filter: blur(4px);
+}
+
+.viral-thumb__play {
+  font-size: 0.78em;
+  opacity: 0.9;
+  flex-shrink: 0;
 }
 
 /* --- Slide 6: Audience Love Split --- */
@@ -830,6 +853,12 @@ body {
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+.emoji-pill__rank {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--pink-deep);
 }
 
 .tag-cloud {
@@ -1001,6 +1030,7 @@ body {
   font-size: 0.92rem;
   font-weight: 800;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .rhythm-mini__sub {
@@ -1234,32 +1264,54 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: #241222;
-  color: #fff9f3;
-  font-size: 0.74rem;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: var(--pink-blush);
+  border: 1.8px solid var(--ink);
+  color: var(--ink);
+  font-size: 0.76rem;
   text-align: left;
 }
 
-.censored-strip__rank {
-  font-weight: 800;
-  color: #ff9bd1;
-  white-space: nowrap;
+.censored-strip__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
   flex-shrink: 0;
+}
+
+.censored-strip__rank {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pink-hero);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.censored-strip__likes {
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .censored-strip__bar {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   padding: 3px 9px;
-  border-radius: 8px;
-  background: rgba(255, 249, 243, 0.12);
-  border: 1px dashed rgba(255, 155, 209, 0.45);
+  border-radius: 999px;
+  background: var(--ink);
   color: #fad0e6;
-  font-weight: 600;
-  font-size: 0.7rem;
+  font-weight: 700;
+  font-size: 0.69rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ig-comment-shell {
@@ -1913,6 +1965,28 @@ body {
 
   .reel-hero {
     width: min(210px, 64%);
+  }
+
+  .viral-strip {
+    gap: 5px;
+  }
+
+  .viral-thumb__badge {
+    left: 2px;
+    right: 2px;
+    bottom: 2px;
+    font-size: 0.5rem;
+    gap: 1.5px;
+  }
+
+  .censored-strip {
+    padding: 9px 10px;
+    gap: 6px;
+  }
+
+  .censored-strip__bar {
+    font-size: 0.64rem;
+    padding: 3px 7px;
   }
 
   .month-chart {

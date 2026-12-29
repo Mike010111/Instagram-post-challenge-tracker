@@ -89,4 +89,9 @@ test("wires full asset preloader, Web Audio GainNode crossfade, no sound buttons
   assert.ok(!wrappedSource.includes("js-reel-sound") && !wrappedSource.includes("mini-play-btn"), "must not render sound buttons on Reels");
   assert.ok(wrappedSource.includes("avgViewsPerReel"), "must show average views per Reel");
   assert.ok(wrappedSource.includes("redactedTopLikes"), "Slide 13 must honestly show Top-1 / Top-2");
+  assert.ok(wrappedSource.includes("В описании публикаций ты написала"), "Slide 7 must use exact requested caption heading");
+  assert.ok(wrappedSource.includes("Места 2–5 в описаниях"), "Slide 7 must accurately label ranks 2-5 for 4 runner-up emojis");
+  assert.ok(!wrappedSource.includes("Локации:"), "Slide 9 must not place unrelated locations inside favorite weekday card");
+  assert.ok(wrappedSource.includes("скрыт отделом антикрынжа"), "Slide 13 must use exact requested redacted label");
+  assert.ok(!wrappedSource.includes("оставили за кадром"), "Slide 13 must omit bottom footnote");
 });

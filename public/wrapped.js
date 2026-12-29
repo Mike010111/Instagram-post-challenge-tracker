@@ -197,7 +197,7 @@
     }
   }
 
-  async function playReelWithCrossfade(videoPath, miniMediaEl = null) {
+  function playReelWithCrossfade(videoPath, miniMediaEl = null) {
     const entry = videoCache.get(videoPath);
     if (!entry) return;
 
@@ -221,14 +221,16 @@
 
     const ctx = ensureAudioContext();
     if (ctx && ctx.state === "suspended" && audioUnlocked) {
-      await ctx.resume().catch(() => {});
+      ctx.resume().catch(() => {});
     }
 
     attachVideoToAudioGraph(entry);
-    entry.videoEl.currentTime = 0;
+    try {
+      entry.videoEl.currentTime = 0;
+    } catch {}
 
     if (audioUnlocked) {
-      // Yandex Music Wrapped crossfade: smoothly duck Wrapped soundtrack, smoothly swell Reel audio
+      // Yandex Music Wrapped crossfade: call play() synchronously inside gesture stack
       duckBgMusic(0.85);
       entry.videoEl.muted = false;
       entry.videoEl.volume = 1;
@@ -236,18 +238,20 @@
         entry.gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
         entry.gainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
       }
-      try {
-        await entry.videoEl.play();
-        if (entry.gainNode && audioCtx) {
-          rampGain(entry.gainNode, REEL_TARGET_VOL, 1.0);
-        }
-      } catch {
-        // Fallback muted playback if user landed directly on video slide before any click
-        entry.videoEl.muted = true;
-        entry.videoEl.play().catch(() => {});
+      const p = entry.videoEl.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (activeReelEntry === entry && entry.gainNode && audioCtx) {
+            rampGain(entry.gainNode, REEL_TARGET_VOL, 1.0);
+          }
+        }).catch(() => {
+          // Graceful muted fallback if browser blocked unmuted autoplay
+          entry.videoEl.muted = true;
+          entry.videoEl.play().catch(() => {});
+        });
       }
     } else {
-      // Direct URL arrival before first user gesture: play visually immediately (muted until first click)
+      // Direct URL arrival before first user gesture: autoplay visually immediately
       entry.videoEl.muted = true;
       entry.videoEl.play().catch(() => {});
     }
@@ -584,6 +588,7 @@
     const belgradeMulti = (t.views / 1_680_000).toFixed(1).replace(/\.0$/, "");
     const sprintPosts = (r.byMonth[10] || 0) + (r.byMonth[11] || 0);
     const sprintPct = p.goalPosts > 0 ? Math.round((sprintPosts / p.goalPosts) * 100) : 0;
+    const peakWeekdayPct = p.goalPosts > 0 ? Math.round((r.peakWeekdayCount / p.goalPosts) * 100) : 0;
     const maxMonthVal = Math.max(...r.byMonth, 1);
     const peakMonthName = MONTHS_NOM[r.peakMonthIndex] || "Ноябрь";
     const peakMonthCount = r.byMonth[r.peakMonthIndex] || 0;
@@ -679,7 +684,7 @@
                 (item) => `
               <a class="viral-thumb interactive" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Открыть рилс на ${fmtCompact(item.views)} просмотров">
                 <img src="${esc(item.cover)}" alt="Обложка рилса" loading="eager" />
-                <span class="viral-thumb__badge">▶ ${fmtCompact(item.views)}</span>
+                <span class="viral-thumb__badge"><span class="viral-thumb__play" aria-hidden="true">▶</span>${fmtCompact(item.views)}</span>
               </a>
             `
               )
@@ -738,21 +743,26 @@
         theme: "blush",
         chapter: "07 / 15 · ТЕКСТЫ И ВАЙБ",
         html: `
-          <p class="lead-line" data-stagger>В текстах к публикациям ты написала</p>
+          <p class="lead-line" data-stagger>В описании публикаций ты написала</p>
           <p class="hero-num hero-num--md" data-count-to="${t.captionWords}" data-count-mode="int">0</p>
           <p class="sub-line" data-stagger>слов (~${bookPages} книжных страниц)</p>
           <div class="emoji-card" data-stagger>
             <div class="emoji-card__top">
               <span class="emoji-big">${esc(topEmoji.emoji)}</span>
               <div class="emoji-meta">
-                <strong>Главный эмодзи в описаниях постов</strong>
+                <strong>#1 · Главный эмодзи в описаниях</strong>
                 <span>использовала ${fmtInt(topEmoji.count)} ${pluralRu(topEmoji.count, "раз", "раза", "раз")} за год</span>
               </div>
             </div>
             <div class="emoji-runners">
-              <span class="emoji-runners__label">Остальной топ-5 в описаниях</span>
+              <span class="emoji-runners__label">Места 2–5 в описаниях</span>
               <div class="emoji-runners__list">
-                ${restEmojis.map((e) => `<span class="emoji-pill">${esc(e.emoji)} ${fmtInt(e.count)}</span>`).join("")}
+                ${restEmojis
+                  .map(
+                    (e, i) =>
+                      `<span class="emoji-pill"><span class="emoji-pill__rank">#${i + 2}</span> ${esc(e.emoji)} <strong>${fmtInt(e.count)}</strong></span>`
+                  )
+                  .join("")}
               </div>
             </div>
           </div>
@@ -822,7 +832,7 @@
             <div class="rhythm-mini">
               <span class="rhythm-mini__title">Любимый день</span>
               <span class="rhythm-mini__val">${esc(r.peakWeekday)} (${r.peakWeekdayCount})</span>
-              <span class="rhythm-mini__sub">Локации: ${esc(r.topLocations.join(" · "))}</span>
+              <span class="rhythm-mini__sub">${peakWeekdayPct}% всех публикаций года</span>
             </div>
           </div>
         `,
@@ -921,7 +931,7 @@
         `,
       },
 
-      // 13. Most-Liked Comment of the Year (Concise Top-1 / Top-2 framing)
+      // 13. Most-Liked Comment of the Year (Clean Top-1 / Top-2 hierarchy)
       {
         theme: "plum",
         chapter: "13 / 15 · КОММЕНТАРИЙ ГОДА",
@@ -931,8 +941,11 @@
             com.redactedTopLikes
               ? `
             <div class="censored-strip" data-stagger>
-              <span class="censored-strip__rank">Топ-1 · ${fmtInt(com.redactedTopLikes)} лайков</span>
-              <span class="censored-strip__bar">✂️ скрыт редакцией</span>
+              <div class="censored-strip__left">
+                <span class="censored-strip__rank">Топ-1</span>
+                <span class="censored-strip__likes">${fmtInt(com.redactedTopLikes)} лайков</span>
+              </div>
+              <span class="censored-strip__bar">скрыт отделом антикрынжа</span>
             </div>
           `
               : ""
@@ -993,9 +1006,6 @@
           `
               : `<p class="compare-note">Комментарии ещё собираются</p>`
           }
-          <p class="compare-note" data-stagger>
-            Топ-1 (${fmtInt(com.redactedTopLikes || 66)} лайков) оставили за кадром — показываем Топ-2 (${fmtInt(com.topComment?.likesCount || 0)} лайков)
-          </p>
         `,
       },
 
@@ -1297,8 +1307,14 @@
         const mediaWrap = stageEl.querySelector(`.js-mini-media[data-mini-idx="${idx}"]`);
         const entry = videoCache.get(vPath);
         if (mount && entry) {
+          if (entry.pauseTimer) {
+            clearTimeout(entry.pauseTimer);
+            entry.pauseTimer = null;
+          }
           entry.videoEl.pause();
-          entry.videoEl.currentTime = 0;
+          try {
+            entry.videoEl.currentTime = 0;
+          } catch {}
           mount.innerHTML = "";
           mount.appendChild(entry.videoEl);
         }
