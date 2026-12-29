@@ -9,12 +9,17 @@
   ];
   const MONTHS_SHORT = ["Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"];
 
+  const BG_AUDIO_URL = "/wrapped-assets/audio/wrapped-theme.m4a";
   const BG_TARGET_VOL = 0.34;
-  const REEL_TARGET_VOL = 0.9;
+  const REEL_TARGET_VOL = 0.92;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasGsap = typeof window.gsap !== "undefined";
 
+  const appEl = document.getElementById("wrapped-app");
+  const preloaderEl = document.getElementById("wrapped-preloader");
+  const preloaderFillEl = document.getElementById("preloader-fill");
+  const preloaderPctEl = document.getElementById("preloader-pct");
   const stageEl = document.getElementById("slide-stage");
   const stageShell = document.getElementById("stage-shell");
   const progressBarEl = document.getElementById("progress-bar");
@@ -22,9 +27,6 @@
   const prevBtn = document.getElementById("btn-prev");
   const nextBtn = document.getElementById("btn-next");
   const hintEl = document.getElementById("mobile-hint-text");
-  const bgMusicEl = document.getElementById("bg-music");
-  const soundBtn = document.getElementById("btn-sound");
-  const soundLabelEl = document.getElementById("sound-label");
 
   let wrappedData = null;
   let slides = [];
@@ -35,210 +37,361 @@
   let confettiTimer = null;
   let confettiRafId = null;
 
-  // --- Audio & Reels Crossfade Engine (Yandex Music Wrapped style) ---
-  let soundEnabled = false;
-  let userExplicitlyMuted = false;
-  let bgFadeTween = null;
-  let reelFadeTween = null;
-  let activeReelVideo = null;
-  let activeReelBtn = null;
+  // --- Preloaded Media Registry (100% ready in RAM before Slide 1 opens) ---
+  let bgAudioRawBuffer = null;
+  let bgAudioBlobUrl = null;
+  const videoCache = new Map(); // videoPath -> { videoEl, blobUrl, gainNode, sourceConnected, pauseTimer }
 
-  function fadeMediaVolume(mediaEl, targetVol, durationSec, onComplete) {
-    if (!mediaEl) {
-      if (onComplete) onComplete();
-      return null;
-    }
-    const clamped = Math.max(0, Math.min(1, targetVol));
-    if (reducedMotion || !hasGsap || durationSec <= 0) {
-      mediaEl.volume = clamped;
-      if (onComplete) onComplete();
-      return null;
-    }
-    return window.gsap.to(mediaEl, {
-      volume: clamped,
-      duration: durationSec,
-      ease: "power2.inOut",
-      onComplete,
-    });
+  // --- Web Audio API Sample-Accurate Crossfade Engine (Yandex Music Wrapped style) ---
+  let audioCtx = null;
+  let bgGainNode = null;
+  let bgSourceNode = null;
+  let bgAudioStarted = false;
+  let audioUnlocked = false;
+  let bgFallbackAudio = null;
+  let activeReelEntry = null;
+  let activeMiniCardMedia = null;
+
+  function ensureAudioContext() {
+    if (audioCtx) return audioCtx;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    audioCtx = new AudioCtx();
+    bgGainNode = audioCtx.createGain();
+    bgGainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    bgGainNode.connect(audioCtx.destination);
+    return audioCtx;
   }
 
-  function updateSoundChrome(mode) {
-    if (!soundBtn || !soundLabelEl) return;
-    soundBtn.setAttribute("aria-pressed", String(soundEnabled));
-    soundBtn.classList.toggle("is-playing", soundEnabled);
-    if (!soundEnabled) {
-      soundLabelEl.textContent = "Звук выкл";
-    } else if (mode === "reel") {
-      soundLabelEl.textContent = "Звук рилса";
-    } else {
-      soundLabelEl.textContent = "Музыка";
-    }
+  function rampGain(gainNode, target, durationSec) {
+    if (!audioCtx || !gainNode) return;
+    const now = audioCtx.currentTime;
+    const safeTarget = Math.max(0.0001, Math.min(1, target));
+    const current = Math.max(0.0001, gainNode.gain.value);
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setValueAtTime(current, now);
+    gainNode.gain.linearRampToValueAtTime(safeTarget, now + Math.max(0.05, durationSec));
   }
 
-  function ensureBgMusicPlaying(targetVol = BG_TARGET_VOL, durationSec = 0.75) {
-    if (!bgMusicEl || !soundEnabled) return;
-    if (bgFadeTween) bgFadeTween.kill();
-    if (bgMusicEl.paused) {
-      bgMusicEl.volume = 0;
-      const playPromise = bgMusicEl.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {});
-      }
-    }
-    bgFadeTween = fadeMediaVolume(bgMusicEl, targetVol, durationSec);
-    updateSoundChrome(targetVol > 0.01 ? "music" : "reel");
-  }
-
-  function duckBgMusic(durationSec = 0.65) {
-    if (!bgMusicEl) return;
-    if (bgFadeTween) bgFadeTween.kill();
-    bgFadeTween = fadeMediaVolume(bgMusicEl, 0, durationSec);
-  }
-
-  function stopActiveReel(restoreBgMusic = true) {
-    if (reelFadeTween) {
-      reelFadeTween.kill();
-      reelFadeTween = null;
-    }
-    const vid = activeReelVideo;
-    const btn = activeReelBtn;
-    activeReelVideo = null;
-    activeReelBtn = null;
-
-    if (btn) {
-      btn.classList.remove("is-audible", "is-playing");
-      if (btn.classList.contains("mini-play-btn")) {
-        btn.textContent = "▶ Звук";
-      } else {
-        btn.textContent = "🔇 Звук";
-      }
-    }
-
-    if (vid) {
-      const pauseVid = () => {
-        try {
-          vid.pause();
-        } catch {}
-      };
-      if (!vid.muted && vid.volume > 0.02) {
-        fadeMediaVolume(vid, 0, 0.3, pauseVid);
-      } else {
-        pauseVid();
-      }
-    }
-
-    if (restoreBgMusic && soundEnabled) {
-      ensureBgMusicPlaying(BG_TARGET_VOL, 0.75);
-    } else {
-      updateSoundChrome("music");
-    }
-  }
-
-  async function startReelWithCrossfade(videoEl, toggleBtn, wantAudio) {
-    if (!videoEl) return;
-    // Stop any other playing reel without restoring bg music yet
-    if (activeReelVideo && activeReelVideo !== videoEl) {
-      stopActiveReel(false);
-    }
-    if (reelFadeTween) {
-      reelFadeTween.kill();
-      reelFadeTween = null;
-    }
-
-    activeReelVideo = videoEl;
-    activeReelBtn = toggleBtn || null;
-
-    const tryWithSound = Boolean(wantAudio && soundEnabled);
-    videoEl.muted = !tryWithSound;
-    videoEl.volume = 0;
-
-    let audible = false;
+  function attachVideoToAudioGraph(entry) {
+    if (!entry || entry.sourceConnected) return;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
     try {
-      await videoEl.play();
-      audible = tryWithSound;
+      const src = ctx.createMediaElementSource(entry.videoEl);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      entry.gainNode = gain;
+      entry.sourceConnected = true;
     } catch {
-      // Browser blocked unmuted autoplay (e.g. direct URL load before first tap): fall back to muted autoplay
-      videoEl.muted = true;
-      videoEl.volume = 0;
-      try {
-        await videoEl.play();
-      } catch {}
-      audible = false;
-    }
-
-    if (audible) {
-      // Yandex Music Wrapped effect: fade Wrapped theme down while fading Reel audio smoothly in
-      duckBgMusic(0.65);
-      reelFadeTween = fadeMediaVolume(videoEl, REEL_TARGET_VOL, 0.85);
-      updateSoundChrome("reel");
-    } else if (soundEnabled) {
-      ensureBgMusicPlaying(BG_TARGET_VOL, 0.5);
-    }
-
-    if (toggleBtn) {
-      toggleBtn.classList.toggle("is-audible", audible);
-      toggleBtn.classList.toggle("is-playing", audible);
-      if (toggleBtn.classList.contains("mini-play-btn")) {
-        toggleBtn.textContent = audible ? "❚❚ Пауза" : "▶ Звук";
-      } else {
-        toggleBtn.textContent = audible ? "🔊 Звук" : "🔇 Звук";
-      }
+      entry.sourceConnected = false;
     }
   }
 
-  function enableSoundOnGesture(isVideoSlide) {
-    if (userExplicitlyMuted) return;
-    if (!soundEnabled) {
-      soundEnabled = true;
-      if (isVideoSlide && activeReelVideo) {
-        startReelWithCrossfade(activeReelVideo, activeReelBtn, true);
-      } else {
-        ensureBgMusicPlaying(BG_TARGET_VOL, 0.8);
+  async function startBgMusicGraph(initialTargetVol = BG_TARGET_VOL) {
+    const ctx = ensureAudioContext();
+    if (ctx && bgAudioRawBuffer) {
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
       }
-    }
-  }
-
-  function toggleGlobalSound() {
-    if (soundEnabled) {
-      soundEnabled = false;
-      userExplicitlyMuted = true;
-      if (bgFadeTween) bgFadeTween.kill();
-      if (bgMusicEl) {
-        fadeMediaVolume(bgMusicEl, 0, 0.35, () => {
-          try {
-            bgMusicEl.pause();
-          } catch {}
-        });
-      }
-      if (activeReelVideo) {
-        if (reelFadeTween) reelFadeTween.kill();
-        activeReelVideo.muted = true;
-        activeReelVideo.volume = 0;
-        if (activeReelBtn) {
-          activeReelBtn.classList.remove("is-audible", "is-playing");
-          activeReelBtn.textContent = activeReelBtn.classList.contains("mini-play-btn")
-            ? "▶ Звук"
-            : "🔇 Звук";
+      if (!bgAudioStarted) {
+        bgAudioStarted = true;
+        try {
+          const decoded = await ctx.decodeAudioData(bgAudioRawBuffer.slice(0));
+          const src = ctx.createBufferSource();
+          src.buffer = decoded;
+          src.loop = true;
+          src.connect(bgGainNode);
+          src.start(0);
+          bgSourceNode = src;
+        } catch {
+          bgAudioStarted = false;
         }
       }
-      updateSoundChrome("off");
-    } else {
-      soundEnabled = true;
-      userExplicitlyMuted = false;
-      const curSlide = slides[currentIndex];
-      if (curSlide && curSlide.autoplayVideo && activeReelVideo) {
-        startReelWithCrossfade(activeReelVideo, activeReelBtn, true);
+      if (bgAudioStarted) {
+        rampGain(bgGainNode, initialTargetVol, 0.9);
+        return;
+      }
+    }
+
+    // Fallback if Web Audio API decode unavailable
+    if (bgAudioBlobUrl) {
+      if (!bgFallbackAudio) {
+        bgFallbackAudio = new Audio(bgAudioBlobUrl);
+        bgFallbackAudio.loop = true;
+        bgFallbackAudio.volume = 0;
+      }
+      if (bgFallbackAudio.paused) {
+        bgFallbackAudio.play().catch(() => {});
+      }
+      if (hasGsap) {
+        window.gsap.to(bgFallbackAudio, { volume: initialTargetVol, duration: 0.9, ease: "power2.inOut" });
       } else {
-        ensureBgMusicPlaying(BG_TARGET_VOL, 0.7);
+        bgFallbackAudio.volume = initialTargetVol;
       }
     }
   }
 
-  if (soundBtn) {
-    soundBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleGlobalSound();
+  function duckBgMusic(durationSec = 0.85) {
+    if (audioCtx && bgGainNode && bgAudioStarted) {
+      rampGain(bgGainNode, 0.0001, durationSec);
+    } else if (bgFallbackAudio) {
+      if (hasGsap) {
+        window.gsap.to(bgFallbackAudio, { volume: 0, duration: durationSec, ease: "power2.out" });
+      } else {
+        bgFallbackAudio.volume = 0;
+      }
+    }
+  }
+
+  function restoreBgMusic(durationSec = 0.95) {
+    if (!audioUnlocked) return;
+    if (audioCtx && bgGainNode && bgAudioStarted) {
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      rampGain(bgGainNode, BG_TARGET_VOL, durationSec);
+    } else if (bgFallbackAudio) {
+      if (bgFallbackAudio.paused) bgFallbackAudio.play().catch(() => {});
+      if (hasGsap) {
+        window.gsap.to(bgFallbackAudio, { volume: BG_TARGET_VOL, duration: durationSec, ease: "power2.inOut" });
+      } else {
+        bgFallbackAudio.volume = BG_TARGET_VOL;
+      }
+    }
+  }
+
+  function stopActiveReel(shouldRestoreBg = true) {
+    if (activeMiniCardMedia) {
+      activeMiniCardMedia.classList.remove("is-playing");
+      activeMiniCardMedia = null;
+    }
+
+    const entry = activeReelEntry;
+    activeReelEntry = null;
+
+    if (entry) {
+      if (entry.pauseTimer) {
+        clearTimeout(entry.pauseTimer);
+        entry.pauseTimer = null;
+      }
+      if (entry.gainNode && audioCtx) {
+        rampGain(entry.gainNode, 0.0001, 0.45);
+        entry.pauseTimer = setTimeout(() => {
+          try {
+            entry.videoEl.pause();
+          } catch {}
+          entry.pauseTimer = null;
+        }, 470);
+      } else {
+        try {
+          entry.videoEl.pause();
+        } catch {}
+      }
+    }
+
+    if (shouldRestoreBg) {
+      restoreBgMusic(0.95);
+    }
+  }
+
+  async function playReelWithCrossfade(videoPath, miniMediaEl = null) {
+    const entry = videoCache.get(videoPath);
+    if (!entry) return;
+
+    // Fade out any other playing reel without bringing bg music back
+    if (activeReelEntry && activeReelEntry !== entry) {
+      stopActiveReel(false);
+    }
+    if (entry.pauseTimer) {
+      clearTimeout(entry.pauseTimer);
+      entry.pauseTimer = null;
+    }
+
+    activeReelEntry = entry;
+    if (miniMediaEl) {
+      if (activeMiniCardMedia && activeMiniCardMedia !== miniMediaEl) {
+        activeMiniCardMedia.classList.remove("is-playing");
+      }
+      activeMiniCardMedia = miniMediaEl;
+      miniMediaEl.classList.add("is-playing");
+    }
+
+    const ctx = ensureAudioContext();
+    if (ctx && ctx.state === "suspended" && audioUnlocked) {
+      await ctx.resume().catch(() => {});
+    }
+
+    attachVideoToAudioGraph(entry);
+    entry.videoEl.currentTime = 0;
+
+    if (audioUnlocked) {
+      // Yandex Music Wrapped crossfade: smoothly duck Wrapped soundtrack, smoothly swell Reel audio
+      duckBgMusic(0.85);
+      entry.videoEl.muted = false;
+      entry.videoEl.volume = 1;
+      if (entry.gainNode && audioCtx) {
+        entry.gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+        entry.gainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      }
+      try {
+        await entry.videoEl.play();
+        if (entry.gainNode && audioCtx) {
+          rampGain(entry.gainNode, REEL_TARGET_VOL, 1.0);
+        }
+      } catch {
+        // Fallback muted playback if user landed directly on video slide before any click
+        entry.videoEl.muted = true;
+        entry.videoEl.play().catch(() => {});
+      }
+    } else {
+      // Direct URL arrival before first user gesture: play visually immediately (muted until first click)
+      entry.videoEl.muted = true;
+      entry.videoEl.play().catch(() => {});
+    }
+  }
+
+  function unlockAudioOnFirstGesture(nextSlideHasAutoplayVideo) {
+    if (audioUnlocked) {
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return;
+    }
+    audioUnlocked = true;
+    const initialBgVol = nextSlideHasAutoplayVideo ? 0.0001 : BG_TARGET_VOL;
+    startBgMusicGraph(initialBgVol);
+  }
+
+  // --- Full Asset Preloader (Images + Soundtrack + All 4 MP4 Videos into RAM) ---
+  function setPreloaderProgress(ratio) {
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    if (preloaderFillEl) preloaderFillEl.style.width = `${pct}%`;
+    if (preloaderPctEl) preloaderPctEl.textContent = `${pct}%`;
+  }
+
+  function collectAllAssetUrls(data) {
+    const images = new Set([
+      "/wrapped-assets/art/cover-trophy.png",
+      "/wrapped-assets/art/watchtime-camera.png",
+      "/wrapped-assets/art/love-hearts.png",
+    ]);
+    const videos = new Set();
+
+    const walk = (v) => {
+      if (typeof v === "string") {
+        if (v.startsWith("/wrapped-assets/") && /\.(jpg|jpeg|png|webp)$/i.test(v)) {
+          images.add(v);
+        } else if (v.startsWith("/wrapped-assets/videos/") && /\.mp4$/i.test(v)) {
+          videos.add(v);
+        }
+      } else if (v && typeof v === "object") {
+        Object.values(v).forEach(walk);
+      }
+    };
+    walk(data);
+    return { images: [...images], videos: [...videos] };
+  }
+
+  function preloadImage(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (typeof img.decode === "function") {
+          img.decode().catch(() => {}).finally(resolve);
+        } else {
+          resolve();
+        }
+      };
+      img.onerror = resolve;
+      img.src = url;
     });
+  }
+
+  async function preloadVideoIntoCache(videoPath, coverPath) {
+    try {
+      const res = await fetch(videoPath);
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+
+      const videoEl = document.createElement("video");
+      videoEl.className = "reel-video";
+      videoEl.src = blobUrl;
+      if (coverPath) videoEl.poster = coverPath;
+      videoEl.playsInline = true;
+      videoEl.setAttribute("playsinline", "");
+      videoEl.setAttribute("webkit-playsinline", "");
+      videoEl.loop = true;
+      videoEl.preload = "auto";
+      videoEl.load();
+
+      await new Promise((resolve) => {
+        if (videoEl.readyState >= 2) return resolve();
+        const done = () => {
+          videoEl.removeEventListener("loadeddata", done);
+          videoEl.removeEventListener("canplay", done);
+          videoEl.removeEventListener("error", done);
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, 2500);
+        videoEl.addEventListener("loadeddata", done);
+        videoEl.addEventListener("canplay", done);
+        videoEl.addEventListener("error", done);
+      });
+
+      videoCache.set(videoPath, {
+        videoEl,
+        blobUrl,
+        gainNode: null,
+        sourceConnected: false,
+        pauseTimer: null,
+      });
+    } catch {
+      // Non-fatal: slide falls back to local cover image
+    }
+  }
+
+  async function preloadAudioTrack() {
+    try {
+      const res = await fetch(BG_AUDIO_URL);
+      if (!res.ok) return;
+      const arrayBuf = await res.arrayBuffer();
+      bgAudioRawBuffer = arrayBuf;
+      bgAudioBlobUrl = URL.createObjectURL(new Blob([arrayBuf], { type: "audio/mp4" }));
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function preloadAllAssets(data) {
+    const { images, videos } = collectAllAssetUrls(data);
+    const coverByVideo = new Map();
+    const registerCover = (item) => {
+      if (item?.video && item?.cover) coverByVideo.set(item.video, item.cover);
+    };
+    registerCover(data.hallOfFame?.absoluteHit);
+    registerCover(data.hallOfFame?.mostDiscussed);
+    for (const r of data.hallOfFame?.runnersUp || []) registerCover(r);
+
+    const totalTasks = images.length + videos.length + 1;
+    let completed = 0;
+    const tick = () => {
+      completed += 1;
+      setPreloaderProgress(completed / Math.max(1, totalTasks));
+    };
+
+    const tasks = [
+      preloadAudioTrack().finally(tick),
+      ...images.map((u) => preloadImage(u).finally(tick)),
+      ...videos.map((v) => preloadVideoIntoCache(v, coverByVideo.get(v)).finally(tick)),
+    ];
+
+    await Promise.all(tasks);
+    setPreloaderProgress(1);
   }
 
   // --- Formatting Helpers ---
@@ -313,7 +466,7 @@
     return many;
   }
 
-  function windowShell(chapter, innerHtml) {
+  function windowShell(chapter, innerHtml, bodyClass = "") {
     return `
       <div class="window-stack">
         <div class="window-back" aria-hidden="true"></div>
@@ -332,7 +485,7 @@
               </span>
             </div>
           </div>
-          <div class="win-body">
+          <div class="win-body ${bodyClass}">
             ${innerHtml}
           </div>
         </article>
@@ -426,13 +579,15 @@
     const com = d.community;
 
     const topEmoji = r.topEmojis[0] || { emoji: "😅", count: 0 };
+    const restEmojis = r.topEmojis.slice(1);
     const bookPages = Math.max(1, Math.round(t.captionWords / 220));
     const belgradeMulti = (t.views / 1_680_000).toFixed(1).replace(/\.0$/, "");
     const sprintPosts = (r.byMonth[10] || 0) + (r.byMonth[11] || 0);
-    const sprintPct = p.analyzedPosts > 0 ? Math.round((sprintPosts / p.analyzedPosts) * 100) : 0;
+    const sprintPct = p.goalPosts > 0 ? Math.round((sprintPosts / p.goalPosts) * 100) : 0;
     const maxMonthVal = Math.max(...r.byMonth, 1);
     const peakMonthName = MONTHS_NOM[r.peakMonthIndex] || "Ноябрь";
     const peakMonthCount = r.byMonth[r.peakMonthIndex] || 0;
+    const avgViewsPerReel = t.avgViewsPerReel || (t.reelsCount > 0 ? Math.round(t.views / t.reelsCount) : 0);
 
     return [
       // 1. Cover
@@ -452,7 +607,7 @@
             Итоги челленджа «${p.goalPosts} единиц контента». Спасибо за этот невероятный год, ${esc(p.ownerName)}!
           </p>
           <button class="start-pill interactive js-next-slide" type="button" data-stagger>
-            <span>Открыть итоги со звуком</span>
+            <span>Открыть итоги</span>
             <span aria-hidden="true">→</span>
           </button>
         `,
@@ -554,7 +709,7 @@
         `,
       },
 
-      // 6. Audience Love
+      // 6. Audience Love + Average Views per Reel
       {
         theme: "peony",
         chapter: "06 / 15 · ЛЮБОВЬ АУДИТОРИИ",
@@ -571,30 +726,34 @@
               <span class="love-box__lbl">комментариев 💬</span>
             </div>
           </div>
-          <p class="compare-note" data-stagger>
-            В среднем ~${fmtInt(t.avgLikesPerPost)} лайков собирала каждая твоя публикация
-          </p>
+          <div class="pill-row" data-stagger>
+            <span class="stat-pill">В среднем <strong>~${fmtInt(avgViewsPerReel)}</strong> просмотров на Reels</span>
+            <span class="stat-pill">В среднем <strong>~${fmtInt(t.avgLikesPerPost)}</strong> лайков на пост</span>
+          </div>
         `,
       },
 
-      // 7. Words, Themes & Signature Emoji
+      // 7. Words, Themes & Clear Top-5 Emojis in Post Captions
       {
         theme: "blush",
-        chapter: "07 / 15 · СЛОВА И ВАЙБ",
+        chapter: "07 / 15 · ТЕКСТЫ И ВАЙБ",
         html: `
-          <p class="lead-line" data-stagger>Ты написала в подписях</p>
+          <p class="lead-line" data-stagger>В текстах к публикациям ты написала</p>
           <p class="hero-num hero-num--md" data-count-to="${t.captionWords}" data-count-mode="int">0</p>
           <p class="sub-line" data-stagger>слов (~${bookPages} книжных страниц)</p>
-          <div class="emoji-spotlight" data-stagger>
-            <div class="emoji-spotlight__hero">
+          <div class="emoji-card" data-stagger>
+            <div class="emoji-card__top">
               <span class="emoji-big">${esc(topEmoji.emoji)}</span>
               <div class="emoji-meta">
-                <strong>Эмодзи года</strong>
-                <span>встретилось ${fmtInt(topEmoji.count)} ${pluralRu(topEmoji.count, "раз", "раза", "раз")}</span>
+                <strong>Главный эмодзи в описаниях постов</strong>
+                <span>использовала ${fmtInt(topEmoji.count)} ${pluralRu(topEmoji.count, "раз", "раза", "раз")} за год</span>
               </div>
             </div>
-            <div class="emoji-mini-row" aria-label="Топ-5 эмодзи">
-              ${r.topEmojis.map((e) => `<span title="${e.count} раз">${esc(e.emoji)}</span>`).join("")}
+            <div class="emoji-runners">
+              <span class="emoji-runners__label">Остальной топ-5 в описаниях</span>
+              <div class="emoji-runners__list">
+                ${restEmojis.map((e) => `<span class="emoji-pill">${esc(e.emoji)} ${fmtInt(e.count)}</span>`).join("")}
+              </div>
             </div>
           </div>
           <div class="tag-cloud" data-stagger>
@@ -630,7 +789,7 @@
         `,
       },
 
-      // 9. Tempo, Monthly Chart & Night Owl
+      // 9. Tempo, Monthly Chart (Full 300 posts!) & Night Owl
       {
         theme: "peony",
         chapter: "09 / 15 · РИТМ ГОДА",
@@ -652,7 +811,7 @@
               .join("")}
           </div>
           <p class="chart-footnote" data-stagger>
-            По ${p.analyzedPosts} проанализированным публикациям (+ финишные посты конца декабря)
+            Ноябрь (${r.byMonth[10]}) и декабрь (${r.byMonth[11]}) — ${sprintPosts} из ${p.goalPosts} публикаций за финальные 2 месяца
           </p>
           <div class="rhythm-grid" data-stagger>
             <div class="rhythm-mini">
@@ -669,28 +828,19 @@
         `,
       },
 
-      // 10. Hall of Fame #1: Absolute Hit (Live Autoplay Video + Audio Crossfade!)
+      // 10. Hall of Fame #1: Absolute Hit (Instant Preloaded Autoplay Video + Smooth Crossfade)
       {
         theme: "plum",
         chapter: "10 / 15 · ЗАЛ СЛАВЫ",
-        autoplayVideo: Boolean(hof.absoluteHit.video),
+        heroVideoPath: hof.absoluteHit.video || null,
         html: `
           <span class="hof-badge" data-stagger>👑 ${esc(hof.absoluteHit.badge)}</span>
           <div class="reel-hero" data-stagger>
-            ${
-              hof.absoluteHit.video
-                ? `<video class="reel-video js-hero-reel" src="${esc(hof.absoluteHit.video)}" poster="${esc(hof.absoluteHit.cover)}" playsinline loop preload="auto"></video>`
-                : `<img src="${esc(hof.absoluteHit.cover)}" alt="Обложка главного рилса года" loading="eager" />`
-            }
+            <div class="reel-media-mount js-hero-video-mount">
+              <img src="${esc(hof.absoluteHit.cover)}" alt="Обложка главного рилса года" loading="eager" />
+            </div>
             <div class="reel-hero__scrim">
-              <div class="reel-top-row">
-                <span class="reel-date-pill">${fmtDateRu(hof.absoluteHit.date)}</span>
-                ${
-                  hof.absoluteHit.video
-                    ? `<button class="reel-audio-btn interactive js-reel-sound" type="button">🔇 Звук</button>`
-                    : ""
-                }
-              </div>
+              <span class="reel-date-pill">${fmtDateRu(hof.absoluteHit.date)}</span>
               <div class="reel-metrics-overlay">
                 <div class="reel-stats-row">
                   <span class="glass-stat">▶ ${fmtCompact(hof.absoluteHit.views)}</span>
@@ -706,28 +856,19 @@
         `,
       },
 
-      // 11. Hall of Fame #2: Most Discussed (Live Autoplay Video + Audio Crossfade!)
+      // 11. Hall of Fame #2: Most Discussed (Instant Preloaded Autoplay Video + Smooth Crossfade)
       {
         theme: "plum",
         chapter: "11 / 15 · ЗАЛ СЛАВЫ",
-        autoplayVideo: Boolean(hof.mostDiscussed.video),
+        heroVideoPath: hof.mostDiscussed.video || null,
         html: `
           <span class="hof-badge" data-stagger>💬 ${esc(hof.mostDiscussed.badge)}</span>
           <div class="reel-hero" data-stagger>
-            ${
-              hof.mostDiscussed.video
-                ? `<video class="reel-video js-hero-reel" src="${esc(hof.mostDiscussed.video)}" poster="${esc(hof.mostDiscussed.cover)}" playsinline loop preload="auto"></video>`
-                : `<img src="${esc(hof.mostDiscussed.cover)}" alt="Обложка самого обсуждаемого рилса" loading="eager" />`
-            }
+            <div class="reel-media-mount js-hero-video-mount">
+              <img src="${esc(hof.mostDiscussed.cover)}" alt="Обложка самого обсуждаемого рилса" loading="eager" />
+            </div>
             <div class="reel-hero__scrim">
-              <div class="reel-top-row">
-                <span class="reel-date-pill">${fmtDateRu(hof.mostDiscussed.date)}</span>
-                ${
-                  hof.mostDiscussed.video
-                    ? `<button class="reel-audio-btn interactive js-reel-sound" type="button">🔇 Звук</button>`
-                    : ""
-                }
-              </div>
+              <span class="reel-date-pill">${fmtDateRu(hof.mostDiscussed.date)}</span>
               <div class="reel-metrics-overlay">
                 ${hof.mostDiscussed.caption ? `<p class="reel-caption">${esc(hof.mostDiscussed.caption)}</p>` : ""}
                 <div class="reel-stats-row">
@@ -744,10 +885,11 @@
         `,
       },
 
-      // 12. Hall of Fame #3: Loud Runners-Up (Playable Inline Videos with Crossfade!)
+      // 12. Hall of Fame #3: Clear Rankings (#3 views, #2 comments), Tap Video to Toggle Playback, IG Links Below
       {
         theme: "plum",
         chapter: "12 / 15 · ЗАЛ СЛАВЫ",
+        miniVideoPaths: hof.runnersUp.map((r) => r.video || null),
         html: `
           <p class="lead-line" data-stagger>Ещё два громких хита года</p>
           <div class="reel-duo" data-stagger>
@@ -755,29 +897,31 @@
               .map(
                 (item, idx) => `
               <div class="reel-mini-card">
-                <div class="reel-mini-card__media">
-                  ${
-                    item.video
-                      ? `<video class="js-mini-reel" data-mini-idx="${idx}" src="${esc(item.video)}" poster="${esc(item.cover)}" playsinline loop preload="metadata"></video>
-                         <button class="mini-play-btn interactive js-mini-play" data-mini-idx="${idx}" type="button">▶ Звук</button>`
-                      : `<img src="${esc(item.cover)}" alt="Обложка хита" loading="eager" />`
-                  }
+                <div class="reel-mini-card__media interactive js-mini-media" data-mini-idx="${idx}" role="button" tabindex="0" aria-label="Воспроизвести или поставить на паузу ролик ${idx + 1}">
+                  <div class="reel-media-mount js-mini-video-mount" data-mini-idx="${idx}">
+                    <img src="${esc(item.cover)}" alt="Обложка хита" loading="eager" />
+                  </div>
+                  <span class="mini-play-glyph" aria-hidden="true">
+                    <span class="mini-play-glyph__circle">
+                      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.8L13.2 8L4.5 13.2V2.8Z"/></svg>
+                    </span>
+                  </span>
                   <span class="reel-mini-card__badge">▶ ${fmtCompact(item.views)} · 💬 ${fmtInt(item.comments)}</span>
                 </div>
                 <span class="reel-mini-card__title">${esc(item.badge)}</span>
-                <a class="reel-mini-card__cap interactive" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.caption || fmtDateRu(item.date))} ↗</a>
+                <a class="ig-link-btn ig-link-btn--sm interactive" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Открыть в Instagram ↗</a>
               </div>
             `
               )
               .join("")}
           </div>
           <p class="compare-note" data-stagger>
-            Нажми «▶ Звук» на любом ролике — музыка итогов плавно притихнет и включится сам рилс
+            Нажми на любой ролик, чтобы посмотреть его прямо здесь
           </p>
         `,
       },
 
-      // 13. Most-Liked Comment of the Year (Honest Redacted #1 + Real Runner-Up in IG UI)
+      // 13. Most-Liked Comment of the Year (Concise Top-1 / Top-2 framing)
       {
         theme: "plum",
         chapter: "13 / 15 · КОММЕНТАРИЙ ГОДА",
@@ -787,8 +931,8 @@
             com.redactedTopLikes
               ? `
             <div class="censored-strip" data-stagger>
-              <span class="censored-strip__rank">#1 · ${fmtInt(com.redactedTopLikes)} ♥</span>
-              <span class="censored-strip__bar">✂️ вырезано редакцией за духоту</span>
+              <span class="censored-strip__rank">Топ-1 · ${fmtInt(com.redactedTopLikes)} лайков</span>
+              <span class="censored-strip__bar">✂️ скрыт редакцией</span>
             </div>
           `
               : ""
@@ -799,7 +943,7 @@
             <div class="ig-comment-shell" data-stagger>
               <div class="ig-comment-header">
                 <span>Комментарии</span>
-                <span class="ig-comment-header__pill">#1 по версии здравого смысла</span>
+                <span class="ig-comment-header__pill">Топ-2 · ${fmtInt(com.topComment.likesCount)} лайков</span>
               </div>
               <div class="ig-comment-row">
                 <div class="ig-avatar-ring">
@@ -850,7 +994,7 @@
               : `<p class="compare-note">Комментарии ещё собираются</p>`
           }
           <p class="compare-note" data-stagger>
-            Настоящий топ-1 на ${fmtInt(com.redactedTopLikes || 66)} лайков был слишком душным для праздника — поэтому забираем главный народный хит на ${fmtInt(com.topComment?.likesCount || 0)} сердечек
+            Топ-1 (${fmtInt(com.redactedTopLikes || 66)} лайков) оставили за кадром — показываем Топ-2 (${fmtInt(com.topComment?.likesCount || 0)} лайков)
           </p>
         `,
       },
@@ -886,10 +1030,11 @@
         `,
       },
 
-      // 15. Final Editorial Creator Report Poster (1080x1920 Stories PNG)
+      // 15. Final Zero-Scroll Editorial Creator Report Poster
       {
         theme: "plum",
         chapter: "15 / 15 · ИТОГОВЫЙ ПОСТЕР",
+        bodyClass: "win-body--compact",
         confetti: true,
         html: `
           <div class="editorial-poster" data-stagger>
@@ -1098,7 +1243,7 @@
       if (!seg) return;
       const idx = Number(seg.dataset.slideIdx);
       if (Number.isInteger(idx)) {
-        enableSoundOnGesture(Boolean(slides[idx]?.autoplayVideo));
+        unlockAudioOnFirstGesture(Boolean(slides[idx]?.heroVideoPath));
         goTo(idx);
       }
     });
@@ -1123,61 +1268,62 @@
   }
 
   function bindSlideInteractive(slideDef) {
-    // Slide 1 start button (unlocks music on user gesture!)
+    // Slide 1 start button
     const startNext = stageEl.querySelector(".js-next-slide");
     if (startNext) {
       startNext.addEventListener("click", (e) => {
         e.stopPropagation();
-        userExplicitlyMuted = false;
-        enableSoundOnGesture(false);
+        unlockAudioOnFirstGesture(false);
         goTo(currentIndex + 1);
       });
     }
 
-    // Slides 10-11: Autoplay Hero Reel with Yandex Music crossfade!
-    const heroVideo = stageEl.querySelector(".js-hero-reel");
-    const heroSoundBtn = stageEl.querySelector(".js-reel-sound");
-    if (heroVideo && slideDef.autoplayVideo) {
-      startReelWithCrossfade(heroVideo, heroSoundBtn, true);
-
-      if (heroSoundBtn) {
-        heroSoundBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          if (heroVideo.muted || heroVideo.paused) {
-            userExplicitlyMuted = false;
-            soundEnabled = true;
-            startReelWithCrossfade(heroVideo, heroSoundBtn, true);
-          } else {
-            // Mute reel and smoothly bring Wrapped music back up
-            if (reelFadeTween) reelFadeTween.kill();
-            fadeMediaVolume(heroVideo, 0, 0.35, () => {
-              heroVideo.muted = true;
-            });
-            heroSoundBtn.classList.remove("is-audible");
-            heroSoundBtn.textContent = "🔇 Звук";
-            if (soundEnabled) ensureBgMusicPlaying(BG_TARGET_VOL, 0.65);
-          }
-        });
+    // Slides 10-11: Mount preloaded cached <video> node instantly & crossfade audio
+    if (slideDef.heroVideoPath) {
+      const mount = stageEl.querySelector(".js-hero-video-mount");
+      const entry = videoCache.get(slideDef.heroVideoPath);
+      if (mount && entry) {
+        mount.innerHTML = "";
+        mount.appendChild(entry.videoEl);
+        playReelWithCrossfade(slideDef.heroVideoPath, null);
       }
     }
 
-    // Slide 12: Playable Mini Reels with smooth background ducking
-    const miniPlayBtns = stageEl.querySelectorAll(".js-mini-play");
-    miniPlayBtns.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const idx = btn.dataset.miniIdx;
-        const vid = stageEl.querySelector(`.js-mini-reel[data-mini-idx="${idx}"]`);
-        if (!vid) return;
-        if (activeReelVideo === vid && !vid.paused && !vid.muted) {
-          stopActiveReel(true);
-        } else {
-          userExplicitlyMuted = false;
-          soundEnabled = true;
-          startReelWithCrossfade(vid, btn, true);
+    // Slide 12: Mount both preloaded mini <video> nodes; click directly on video to toggle playback
+    if (Array.isArray(slideDef.miniVideoPaths)) {
+      slideDef.miniVideoPaths.forEach((vPath, idx) => {
+        if (!vPath) return;
+        const mount = stageEl.querySelector(`.js-mini-video-mount[data-mini-idx="${idx}"]`);
+        const mediaWrap = stageEl.querySelector(`.js-mini-media[data-mini-idx="${idx}"]`);
+        const entry = videoCache.get(vPath);
+        if (mount && entry) {
+          entry.videoEl.pause();
+          entry.videoEl.currentTime = 0;
+          mount.innerHTML = "";
+          mount.appendChild(entry.videoEl);
+        }
+        if (mediaWrap) {
+          const toggleMini = (e) => {
+            e.stopPropagation();
+            unlockAudioOnFirstGesture(true);
+            const curEntry = videoCache.get(vPath);
+            if (!curEntry) return;
+            if (activeReelEntry === curEntry && !curEntry.videoEl.paused) {
+              stopActiveReel(true);
+            } else {
+              playReelWithCrossfade(vPath, mediaWrap);
+            }
+          };
+          mediaWrap.addEventListener("click", toggleMini);
+          mediaWrap.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              toggleMini(e);
+            }
+          });
         }
       });
-    });
+    }
 
     // Slide 15 buttons
     const restartBtn = stageEl.querySelector("#btn-restart");
@@ -1223,11 +1369,16 @@
     hasRendered = true;
 
     const slide = slides[currentIndex];
-    // Cleanly fade out any active Reel before switching slides; restore bg music only if next slide is NOT a video slide
-    stopActiveReel(!slide.autoplayVideo);
+    // Detach any mounted cached <video> cleanly before replacing innerHTML so it survives in videoCache!
+    stopActiveReel(!slide.heroVideoPath);
+    for (const entry of videoCache.values()) {
+      if (entry.videoEl.parentNode) {
+        entry.videoEl.parentNode.removeChild(entry.videoEl);
+      }
+    }
 
     document.body.setAttribute("data-theme", slide.theme);
-    stageEl.innerHTML = windowShell(slide.chapter, slide.html);
+    stageEl.innerHTML = windowShell(slide.chapter, slide.html, slide.bodyClass || "");
     updateChrome();
     bindSlideInteractive(slide);
     animateSlide(stageEl, slide, direction);
@@ -1250,14 +1401,14 @@
   prevBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const target = Math.max(0, currentIndex - 1);
-    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
     goTo(target);
   });
 
   nextBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     const target = Math.min(slides.length - 1, currentIndex + 1);
-    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
     goTo(target);
   });
 
@@ -1266,7 +1417,7 @@
     const rect = stageShell.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
     const target = relX < 0.32 ? Math.max(0, currentIndex - 1) : Math.min(slides.length - 1, currentIndex + 1);
-    enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+    unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
     goTo(target);
   });
 
@@ -1290,7 +1441,7 @@
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         const target = dx < 0 ? Math.min(slides.length - 1, currentIndex + 1) : Math.max(0, currentIndex - 1);
-        enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+        unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
         goTo(target);
       }
     },
@@ -1302,18 +1453,18 @@
     if (e.key === "ArrowRight") {
       e.preventDefault();
       const target = Math.min(slides.length - 1, currentIndex + 1);
-      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
       goTo(target);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       const target = Math.max(0, currentIndex - 1);
-      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
       goTo(target);
     } else if (e.key === " " || e.key === "Enter") {
-      if (document.activeElement && document.activeElement.closest("a, button")) return;
+      if (document.activeElement && document.activeElement.closest("a, button, .interactive")) return;
       e.preventDefault();
       const target = Math.min(slides.length - 1, currentIndex + 1);
-      enableSoundOnGesture(Boolean(slides[target]?.autoplayVideo));
+      unlockAudioOnFirstGesture(Boolean(slides[target]?.heroVideoPath));
       goTo(target);
     } else if (e.key === "Escape") {
       window.location.href = "/";
@@ -1327,25 +1478,37 @@
 
   window.addEventListener("pagehide", () => {
     stopActiveReel(false);
-    if (bgMusicEl) {
+    if (bgSourceNode) {
       try {
-        bgMusicEl.pause();
+        bgSourceNode.stop();
+      } catch {}
+    }
+    if (bgFallbackAudio) {
+      try {
+        bgFallbackAudio.pause();
       } catch {}
     }
   });
 
-  // --- Boot ---
+  // --- Boot: Preload ALL images, soundtrack, and all 4 videos BEFORE opening Wrapped ---
   async function init() {
-    updateSoundChrome("off");
     try {
       const res = await fetch("/data/wrapped-2026.json");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       wrappedData = await res.json();
+
+      await preloadAllAssets(wrappedData);
+
       slides = createSlides(wrappedData);
       renderProgressBar();
       goTo(parseInitialSlide(), true);
+
+      if (appEl) appEl.classList.remove("is-loading");
+      if (preloaderEl) preloaderEl.classList.add("is-hidden");
     } catch (err) {
       console.error("Failed to load wrapped-2026.json:", err);
+      if (preloaderEl) preloaderEl.classList.add("is-hidden");
+      if (appEl) appEl.classList.remove("is-loading");
       stageEl.innerHTML = windowShell(
         "ОШИБКА",
         `

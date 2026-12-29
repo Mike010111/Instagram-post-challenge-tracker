@@ -8,7 +8,7 @@
     "year": 2026,
     "goalPosts": 300,
     "headlinePosts": 300,
-    "analyzedPosts": 295,
+    "analyzedPosts": 300,
     "startFollowers": 1775,
     "currentFollowers": 2770,
     "followersGrowth": 995
@@ -17,10 +17,11 @@
     "views": 5249676,
     "likes": 212778,
     "comments": 3277,
-    "avgLikesPerPost": 721,
+    "avgViewsPerReel": 18040,
+    "avgLikesPerPost": 709,
     "videoDurationSec": 4579,
     "videoCountWithDuration": 268,
-    "reelsCount": 286,
+    "reelsCount": 291,
     "carouselsCount": 9,
     "photosCount": 0,
     "captionWords": 5546,
@@ -89,11 +90,11 @@
       23,
       23,
       63,
-      52
+      57
     ],
     "peakMonthIndex": 10,
     "peakWeekday": "Вторник",
-    "peakWeekdayCount": 60,
+    "peakWeekdayCount": 65,
     "nightPostsCount": 144,
     "peakHourRange": "23:00–02:00",
     "topLocations": [
@@ -185,7 +186,7 @@
         "likes": 2972,
         "comments": 135,
         "caption": "Штош 😅\n\n#отпуск #отдых #путешествия #самолеты",
-        "badge": "Вирусный хит по просмотрам"
+        "badge": "#3 по просмотрам за год"
       },
       {
         "shortCode": "DYSCQ_0ok5Y",
@@ -197,7 +198,7 @@
         "likes": 13738,
         "comments": 170,
         "caption": "Танцоры, что забыла? 😅",
-        "badge": "Топ по обсуждениям"
+        "badge": "#2 по комментариям за год"
       }
     ]
   },

@@ -78,9 +78,15 @@ test("uses unified Onest typography with zero italic or Playfair Display anywher
   assert.ok(!poster.includes("Playfair") && !poster.includes("italic"), "wrapped-poster.js must use Onest with zero italic");
 });
 
-test("wires background music crossfade and live Reels autoplay on Hall of Fame slides", () => {
-  assert.ok(wrappedSource.includes("duckBgMusic"), "must smoothly duck background music when Reel plays");
-  assert.ok(wrappedSource.includes("startReelWithCrossfade"), "must crossfade Reel audio in");
-  assert.ok(wrappedSource.includes("js-hero-reel"), "Hall of Fame slides must render live <video> Reels");
-  assert.ok(wrappedSource.includes("redactedTopLikes"), "Slide 13 must honestly reference redacted #1 comment");
+test("wires full asset preloader, Web Audio GainNode crossfade, no sound buttons, and live Reels autoplay", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, "..", "public", "wrapped.html"), "utf8");
+  assert.ok(html.includes('id="wrapped-preloader"'), "must render preloader until all media is ready");
+  assert.ok(!html.includes('id="btn-sound"'), "must not show sound toggle button in header");
+  assert.ok(wrappedSource.includes("preloadAllAssets"), "must preload all images, audio, and videos before opening");
+  assert.ok(wrappedSource.includes("createMediaElementSource") && wrappedSource.includes("linearRampToValueAtTime"), "must use Web Audio GainNode smooth crossfade");
+  assert.ok(wrappedSource.includes("duckBgMusic") && wrappedSource.includes("playReelWithCrossfade"), "must smoothly duck bg music when Reel plays");
+  assert.ok(!wrappedSource.includes("со звуком"), "must not emphasize sound in CTA copy");
+  assert.ok(!wrappedSource.includes("js-reel-sound") && !wrappedSource.includes("mini-play-btn"), "must not render sound buttons on Reels");
+  assert.ok(wrappedSource.includes("avgViewsPerReel"), "must show average views per Reel");
+  assert.ok(wrappedSource.includes("redactedTopLikes"), "Slide 13 must honestly show Top-1 / Top-2");
 });

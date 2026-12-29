@@ -13,10 +13,38 @@
   <link rel="stylesheet" href="/wrapped.css" />
 </head>
 <body data-theme="pink">
-  <audio id="bg-music" src="/wrapped-assets/audio/wrapped-theme.m4a" loop preload="auto"></audio>
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
-  <div id="wrapped-app" class="wrapped-app">
+  <div id="wrapped-preloader" class="wrapped-preloader" role="status" aria-live="polite">
+    <div class="window-stack preloader-stack">
+      <div class="window-back" aria-hidden="true"></div>
+      <div class="retro-window">
+        <div class="win-bar">
+          <span class="win-chapter">@romejkomart · 2026 WRAPPED</span>
+          <div class="win-controls" aria-hidden="true">
+            <span class="win-dot">
+              <svg viewBox="0 0 12 12" fill="none"><path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="win-dot win-dot--minus">
+              <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="win-dot">
+              <svg viewBox="0 0 12 12" fill="none"><path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+        </div>
+        <div class="win-body preloader-body">
+          <p class="lead-line">Собираем итоги 2026 года</p>
+          <div class="preloader-bar-track">
+            <div id="preloader-fill" class="preloader-bar-fill"></div>
+          </div>
+          <span id="preloader-pct" class="preloader-pct">0%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="wrapped-app" class="wrapped-app is-loading">
     <header class="wrapped-chrome">
       <div id="progress-bar" class="progress-bar" role="tablist" aria-label="Слайды итогов года"></div>
       <div class="chrome-row">
@@ -25,12 +53,6 @@
           <span>@romejkomart · 2026 WRAPPED</span>
         </a>
         <div class="chrome-actions">
-          <button id="btn-sound" class="sound-pill interactive" type="button" aria-pressed="false" aria-label="Включить или выключить музыку">
-            <span class="sound-eq" aria-hidden="true">
-              <span></span><span></span><span></span>
-            </span>
-            <span id="sound-label">Звук</span>
-          </button>
           <span id="slide-counter" class="chrome-counter" aria-live="polite">1 / 15</span>
           <a id="btn-close" class="chrome-close interactive" href="/" aria-label="Закрыть и вернуться к трекеру">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
