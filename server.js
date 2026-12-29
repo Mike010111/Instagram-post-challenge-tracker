@@ -321,6 +321,10 @@ app.get("/api/instagram-stats", async (req, res) => {
   }
 });
 
+app.get("/wrapped", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "wrapped.html"));
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 app.use((req, res) => {

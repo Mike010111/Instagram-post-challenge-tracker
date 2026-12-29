@@ -1008,6 +1008,127 @@ body {
   }
 }
 
+/* --- Celebratory 2026 Wrapped Banner --- */
+.wrapped-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  border-radius: var(--radius-card);
+  text-decoration: none;
+  color: var(--text);
+  background:
+    radial-gradient(120% 180% at 0% 0%, rgba(244, 144, 199, 0.24) 0%, transparent 55%),
+    linear-gradient(115deg, rgba(44, 18, 48, 0.92) 0%, rgba(30, 16, 40, 0.88) 58%, rgba(72, 22, 58, 0.88) 100%);
+  border: 1px solid rgba(244, 144, 199, 0.44);
+  box-shadow:
+    0 14px 36px rgba(10, 4, 16, 0.42),
+    inset 0 1px 0 rgba(255, 240, 248, 0.14);
+  overflow: hidden;
+  transition: transform 0.24s var(--ease-out), border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.wrapped-banner:hover {
+  transform: translateY(-2px);
+  border-color: var(--pink-bright);
+  box-shadow:
+    0 18px 42px rgba(229, 99, 171, 0.26),
+    inset 0 1px 0 rgba(255, 245, 250, 0.24);
+}
+
+.wrapped-banner:focus-visible {
+  outline: 2px solid var(--pink-soft);
+  outline-offset: 3px;
+}
+
+.wrapped-banner__left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wrapped-banner__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(229, 99, 171, 0.22);
+  border: 1px solid rgba(244, 144, 199, 0.36);
+  color: var(--pink-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.wrapped-banner__sparkle {
+  width: 13px;
+  height: 13px;
+  color: var(--pink-bright);
+}
+
+.wrapped-banner__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wrapped-banner__title {
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.wrapped-banner__sub {
+  font-size: 0.88rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.38;
+}
+
+.wrapped-banner__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 11px 20px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #f594cb 0%, #e563ab 52%, #cf4792 100%);
+  color: #160a14;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 10px 24px rgba(229, 99, 171, 0.34);
+  transition: transform 0.22s var(--ease-out);
+}
+
+.wrapped-banner:hover .wrapped-banner__cta {
+  transform: translateX(2px);
+}
+
+.wrapped-banner__cta svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 560px) {
+  .wrapped-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px;
+  }
+
+  .wrapped-banner__cta {
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
