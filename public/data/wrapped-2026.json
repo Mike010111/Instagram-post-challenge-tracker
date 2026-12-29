@@ -1,0 +1,246 @@
+{
+  "generatedAt": "2026-12-29T13:43:30.891Z",
+  "profile": {
+    "username": "romejkomart",
+    "ownerName": "Марта",
+    "avatar": "/wrapped-assets/marta-avatar.jpg",
+    "profileUrl": "https://www.instagram.com/romejkomart/",
+    "year": 2026,
+    "goalPosts": 300,
+    "headlinePosts": 300,
+    "analyzedPosts": 295,
+    "startFollowers": 1775,
+    "currentFollowers": 2770,
+    "followersGrowth": 995
+  },
+  "totals": {
+    "views": 5249676,
+    "likes": 212778,
+    "comments": 3277,
+    "avgLikesPerPost": 721,
+    "videoDurationSec": 4579,
+    "videoCountWithDuration": 268,
+    "reelsCount": 286,
+    "carouselsCount": 9,
+    "photosCount": 0,
+    "captionWords": 5546,
+    "captionChars": 36923,
+    "avgHoursBetweenPosts": 29
+  },
+  "viral": {
+    "over10k": 27,
+    "over50k": 14,
+    "over100k": 11,
+    "over1m": 1,
+    "topReelsStrip": [
+      {
+        "shortCode": "DenSze9ok33",
+        "url": "https://www.instagram.com/p/DenSze9ok33/",
+        "cover": "/wrapped-assets/posts/DenSze9ok33.jpg",
+        "views": 1519989
+      },
+      {
+        "shortCode": "DZbJ9v9oL1k",
+        "url": "https://www.instagram.com/p/DZbJ9v9oL1k/",
+        "cover": "/wrapped-assets/posts/DZbJ9v9oL1k.jpg",
+        "views": 756429
+      },
+      {
+        "shortCode": "DUBRFNlCKYh",
+        "url": "https://www.instagram.com/p/DUBRFNlCKYh/",
+        "cover": "/wrapped-assets/posts/DUBRFNlCKYh.jpg",
+        "views": 616168
+      },
+      {
+        "shortCode": "DhROTD4or2k",
+        "url": "https://www.instagram.com/p/DhROTD4or2k/",
+        "cover": "/wrapped-assets/posts/DhROTD4or2k.jpg",
+        "views": 403065
+      },
+      {
+        "shortCode": "DYSCQ_0ok5Y",
+        "url": "https://www.instagram.com/p/DYSCQ_0ok5Y/",
+        "cover": "/wrapped-assets/posts/DYSCQ_0ok5Y.jpg",
+        "views": 167601
+      }
+    ]
+  },
+  "records": {
+    "bestStreakDays": 10,
+    "bestStreakStart": "2026-11-10",
+    "bestStreakEnd": "2026-11-19",
+    "maxPostsInDay": 5,
+    "maxPostsDate": "2026-10-18",
+    "maxDayHadMillionReel": true,
+    "longestVideoSec": 125,
+    "shortestVideoSec": 4.5,
+    "uniquePostingDays": 146
+  },
+  "rhythm": {
+    "byMonth": [
+      15,
+      20,
+      13,
+      10,
+      24,
+      23,
+      19,
+      10,
+      23,
+      23,
+      63,
+      52
+    ],
+    "peakMonthIndex": 10,
+    "peakWeekday": "Вторник",
+    "peakWeekdayCount": 60,
+    "nightPostsCount": 144,
+    "peakHourRange": "23:00–02:00",
+    "topLocations": [
+      "Белград",
+      "Дубай"
+    ],
+    "topHashtags": [
+      {
+        "tag": "танцы",
+        "count": 78
+      },
+      {
+        "tag": "тренировки",
+        "count": 72
+      },
+      {
+        "tag": "танцоры",
+        "count": 70
+      },
+      {
+        "tag": "эмиграция",
+        "count": 55
+      },
+      {
+        "tag": "жизньзаграницей",
+        "count": 53
+      },
+      {
+        "tag": "танец",
+        "count": 47
+      }
+    ],
+    "topEmojis": [
+      {
+        "emoji": "😅",
+        "count": 117
+      },
+      {
+        "emoji": "🫠",
+        "count": 26
+      },
+      {
+        "emoji": "✨",
+        "count": 25
+      },
+      {
+        "emoji": "🥹",
+        "count": 23
+      },
+      {
+        "emoji": "💃",
+        "count": 17
+      }
+    ]
+  },
+  "hallOfFame": {
+    "absoluteHit": {
+      "shortCode": "DenSze9ok33",
+      "url": "https://www.instagram.com/p/DenSze9ok33/",
+      "cover": "/wrapped-assets/posts/DenSze9ok33.jpg",
+      "date": "2026-10-18",
+      "views": 1519989,
+      "likes": 59723,
+      "comments": 143,
+      "caption": "",
+      "badge": "Абсолютный хит года · #1 по просмотрам и лайкам"
+    },
+    "mostDiscussed": {
+      "shortCode": "DZbJ9v9oL1k",
+      "url": "https://www.instagram.com/p/DZbJ9v9oL1k/",
+      "cover": "/wrapped-assets/posts/DZbJ9v9oL1k.jpg",
+      "date": "2026-06-11",
+      "views": 756429,
+      "likes": 45211,
+      "comments": 456,
+      "caption": "Господи, мне снова 15 🤍\nСамая приятная ностальгия и чувство тотальной молодости 🥹\n\n@animaljazzband спасибо за этот гимн",
+      "badge": "Самый обсуждаемый ролик · #1 по комментариям"
+    },
+    "runnersUp": [
+      {
+        "shortCode": "DUBRFNlCKYh",
+        "url": "https://www.instagram.com/p/DUBRFNlCKYh/",
+        "cover": "/wrapped-assets/posts/DUBRFNlCKYh.jpg",
+        "date": "2026-01-27",
+        "views": 616168,
+        "likes": 2972,
+        "comments": 135,
+        "caption": "Штош 😅\n\n#отпуск #отдых #путешествия #самолеты",
+        "badge": "Вирусный хит по просмотрам"
+      },
+      {
+        "shortCode": "DYSCQ_0ok5Y",
+        "url": "https://www.instagram.com/p/DYSCQ_0ok5Y/",
+        "cover": "/wrapped-assets/posts/DYSCQ_0ok5Y.jpg",
+        "date": "2026-05-13",
+        "views": 167601,
+        "likes": 13738,
+        "comments": 170,
+        "caption": "Танцоры, что забыла? 😅",
+        "badge": "Топ по обсуждениям"
+      }
+    ]
+  },
+  "community": {
+    "topComment": {
+      "id": "17941558719136578",
+      "username": "nastasja.betz",
+      "avatar": "/wrapped-assets/avatars/nastasja.betz.jpg",
+      "text": "мы за вас рады, но не от всего сердца 😁 квартира суперская! 💫",
+      "likesCount": 35,
+      "timestamp": "2026-03-02T13:38:21.000Z",
+      "postShortCode": "DVRev2CCNeb",
+      "postUrl": "https://www.instagram.com/p/DVRev2CCNeb/",
+      "postDate": "2026-02-27",
+      "postCover": "/wrapped-assets/posts/DVRev2CCNeb.jpg"
+    },
+    "topCommenters": [
+      {
+        "username": "dance_oshmyany",
+        "profileUrl": "https://www.instagram.com/dance_oshmyany/",
+        "avatar": "/wrapped-assets/avatars/dance_oshmyany.jpg",
+        "count": 200
+      },
+      {
+        "username": "volalog",
+        "profileUrl": "https://www.instagram.com/volalog/",
+        "avatar": "/wrapped-assets/avatars/volalog.jpg",
+        "count": 63
+      },
+      {
+        "username": "olkin387",
+        "profileUrl": "https://www.instagram.com/olkin387/",
+        "avatar": "/wrapped-assets/avatars/olkin387.jpg",
+        "count": 49
+      },
+      {
+        "username": "ollga_stu",
+        "profileUrl": "https://www.instagram.com/ollga_stu/",
+        "avatar": "/wrapped-assets/avatars/ollga_stu.jpg",
+        "count": 46
+      },
+      {
+        "username": "agutina_tut",
+        "profileUrl": "https://www.instagram.com/agutina_tut/",
+        "avatar": "/wrapped-assets/avatars/agutina_tut.jpg",
+        "count": 22
+      }
+    ]
+  }
+}
