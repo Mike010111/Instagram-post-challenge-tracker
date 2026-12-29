@@ -81,27 +81,39 @@
     return `<span class="${wrapClass}"><img src="${esc(avatarPath)}" alt="@${esc(username)}" loading="eager" onerror="this.remove();this.parentNode.textContent='${initial}'" /></span>`;
   }
 
+  function pluralRu(n, one, few, many) {
+    const abs = Math.abs(Math.round(Number(n) || 0)) % 100;
+    const mod10 = abs % 10;
+    if (abs >= 11 && abs <= 19) return many;
+    if (mod10 === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4) return few;
+    return many;
+  }
+
   function windowShell(chapter, innerHtml) {
     return `
-      <article class="retro-window">
-        <div class="win-bar">
-          <span class="win-chapter">${esc(chapter)}</span>
-          <div class="win-controls" aria-hidden="true">
-            <span class="win-dot">
-              <svg viewBox="0 0 12 12" fill="none"><path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            </span>
-            <span class="win-dot win-dot--minus">
-              <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            </span>
-            <span class="win-dot">
-              <svg viewBox="0 0 12 12" fill="none"><path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            </span>
+      <div class="window-stack">
+        <div class="window-back" aria-hidden="true"></div>
+        <article class="retro-window">
+          <div class="win-bar">
+            <span class="win-chapter">${esc(chapter)}</span>
+            <div class="win-controls" aria-hidden="true">
+              <span class="win-dot">
+                <svg viewBox="0 0 12 12" fill="none"><path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </span>
+              <span class="win-dot win-dot--minus">
+                <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </span>
+              <span class="win-dot">
+                <svg viewBox="0 0 12 12" fill="none"><path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </span>
+            </div>
           </div>
-        </div>
-        <div class="win-body">
-          ${innerHtml}
-        </div>
-      </article>
+          <div class="win-body">
+            ${innerHtml}
+          </div>
+        </article>
+      </div>
     `;
   }
 
@@ -402,7 +414,7 @@
           <div class="rhythm-grid" data-stagger>
             <div class="rhythm-mini">
               <span class="rhythm-mini__title">Ночная сова</span>
-              <span class="rhythm-mini__val">${r.nightPostsCount} постов ночью</span>
+              <span class="rhythm-mini__val">${r.nightPostsCount} ${pluralRu(r.nightPostsCount, "пост", "поста", "постов")} ночью</span>
               <span class="rhythm-mini__sub">пик ${esc(r.peakHourRange)} (Белград)</span>
             </div>
             <div class="rhythm-mini">
@@ -674,7 +686,7 @@
       return;
     }
 
-    const win = slideEl.querySelector(".retro-window");
+    const win = slideEl.querySelector(".window-stack");
     const staggers = slideEl.querySelectorAll("[data-stagger]");
     const chartBars = slideEl.querySelectorAll(".js-chart-bar");
     const streakNodes = slideEl.querySelectorAll(".js-streak-node");

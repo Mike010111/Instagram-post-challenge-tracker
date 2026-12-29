@@ -141,10 +141,9 @@
     const centerX = wx + ww / 2;
 
     if (trophyImg) {
-      ctx.save();
-      ctx.globalCompositeOperation = "multiply";
-      ctx.drawImage(trophyImg, wx + ww - 220, barY + 26, 180, 180);
-      ctx.restore();
+      const th = 172;
+      const tw = trophyImg.naturalHeight > 0 ? Math.round(th * (trophyImg.naturalWidth / trophyImg.naturalHeight)) : th;
+      ctx.drawImage(trophyImg, wx + ww - tw - 48, barY + 34, tw, th);
     }
 
     // Circular Avatar with pink ring
