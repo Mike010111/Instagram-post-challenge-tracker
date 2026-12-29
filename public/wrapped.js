@@ -19,8 +19,11 @@
   let wrappedData = null;
   let slides = [];
   let currentIndex = 0;
+  let hasRendered = false;
   let activeTl = null;
   let floatTween = null;
+  let confettiTimer = null;
+  let confettiRafId = null;
 
   // --- Formatting Helpers ---
   function esc(str) {
@@ -53,7 +56,11 @@
     if (!isoStr) return "";
     const dt = new Date(isoStr);
     if (Number.isNaN(dt.getTime())) return "";
-    return `${dt.getDate()} ${MONTHS_GEN[dt.getMonth()]}`;
+    return new Intl.DateTimeFormat("ru-RU", {
+      timeZone: "Europe/Belgrade",
+      day: "numeric",
+      month: "long",
+    }).format(dt);
   }
 
   function fmtWatchTime(sec) {
@@ -78,7 +85,7 @@
     if (!avatarPath) {
       return `<span class="${wrapClass}" aria-hidden="true">${initial}</span>`;
     }
-    return `<span class="${wrapClass}"><img src="${esc(avatarPath)}" alt="@${esc(username)}" loading="eager" onerror="this.remove();this.parentNode.textContent='${initial}'" /></span>`;
+    return `<span class="${wrapClass}"><img src="${esc(avatarPath)}" alt="@${esc(username)}" loading="eager" onerror="this.parentNode.textContent='${initial}'" /></span>`;
   }
 
   function pluralRu(n, one, few, many) {
@@ -118,8 +125,25 @@
   }
 
   // --- Celebratory Pink Confetti (Slides 2 & 15) ---
+  function stopConfetti() {
+    if (confettiTimer !== null) {
+      clearTimeout(confettiTimer);
+      confettiTimer = null;
+    }
+    if (confettiRafId !== null) {
+      cancelAnimationFrame(confettiRafId);
+      confettiRafId = null;
+    }
+    const canvas = document.getElementById("confetti-canvas");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
   function launchConfetti() {
     if (reducedMotion) return;
+    stopConfetti();
     const canvas = document.getElementById("confetti-canvas");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -166,12 +190,13 @@
         }
       }
       if (alive && frame < 110) {
-        requestAnimationFrame(tick);
+        confettiRafId = requestAnimationFrame(tick);
       } else {
+        confettiRafId = null;
         ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       }
     }
-    requestAnimationFrame(tick);
+    confettiRafId = requestAnimationFrame(tick);
   }
 
   // --- Build All 15 Slides ---
@@ -199,7 +224,7 @@
         html: `
           <div class="cover-hero-stack" data-stagger>
             <div class="cover-avatar-wrap">
-              <img class="cover-avatar" src="${esc(p.avatar)}" alt="@${esc(p.username)}" />
+              ${renderAvatarHtml(p.avatar, p.username, "cover-avatar")}
             </div>
             <img class="art-sticker art-sticker--sm js-float" src="/wrapped-assets/art/cover-trophy.png" alt="" />
           </div>
@@ -524,7 +549,7 @@
                   <div class="ig-avatar-inner">
                     ${
                       com.topComment.avatar
-                        ? `<img src="${esc(com.topComment.avatar)}" alt="@${esc(com.topComment.username)}" onerror="this.remove();this.parentNode.textContent='${esc(com.topComment.username.slice(0, 1).toUpperCase())}'" />`
+                        ? `<img src="${esc(com.topComment.avatar)}" alt="@${esc(com.topComment.username)}" onerror="this.parentNode.textContent='${esc(com.topComment.username.slice(0, 1).toUpperCase())}'" />`
                         : esc(com.topComment.username.slice(0, 1).toUpperCase())
                     }
                   </div>
@@ -673,6 +698,7 @@
       floatTween.kill();
       floatTween = null;
     }
+    stopConfetti();
 
     const counters = slideEl.querySelectorAll("[data-count-to]");
     const setFinalCounter = (el) => {
@@ -757,6 +783,7 @@
       floatTween = window.gsap.to(floaters, {
         y: -6,
         duration: 2.2,
+        delay: 0.55,
         repeat: -1,
         yoyo: true,
         ease: "sine.inOut",
@@ -764,7 +791,7 @@
     }
 
     if (slideDef.confetti) {
-      setTimeout(launchConfetti, 220);
+      confettiTimer = setTimeout(launchConfetti, 220);
     }
   }
 
@@ -851,8 +878,10 @@
   function goTo(index, syncHash = true) {
     if (!slides.length) return;
     const clamped = Math.max(0, Math.min(slides.length - 1, index));
+    if (hasRendered && clamped === currentIndex) return;
     const direction = clamped >= currentIndex ? 1 : -1;
     currentIndex = clamped;
+    hasRendered = true;
 
     const slide = slides[currentIndex];
     document.body.setAttribute("data-theme", slide.theme);

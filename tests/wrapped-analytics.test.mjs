@@ -283,3 +283,61 @@ test("handles missing or partial post fields without NaN and preserves 300 headl
   assert.ok(Number.isFinite(summary.records.longestVideoSec));
   assert.ok(Number.isFinite(summary.records.shortestVideoSec));
 });
+
+test("emits avatar: null when commenter has no avatarUrl instead of a dangling path", () => {
+  const posts = [
+    makePost({
+      shortCode: "NOAV",
+      latestComments: [
+        {
+          id: "c_no_av",
+          text: "Классный танец!",
+          ownerUsername: "ghost_fan",
+          ownerProfilePicUrl: null,
+          likesCount: 25,
+          timestamp: "2026-08-10T10:00:00.000Z",
+        },
+      ],
+    }),
+  ];
+
+  const { summary } = buildWrappedSummary({
+    rawPosts: posts,
+    extraComments: [],
+    config: BASE_CONFIG,
+    currentFollowers: 2000,
+  });
+
+  assert.equal(summary.community.topComment.avatar, null);
+  assert.equal(summary.community.topCommenters[0].avatar, null);
+});
+
+test("throws an explicit error when selectedCommentId is not found", () => {
+  const posts = [
+    makePost({
+      shortCode: "P1",
+      latestComments: [
+        {
+          id: "c_real",
+          text: "Супер!",
+          ownerUsername: "fan_one",
+          ownerProfilePicUrl: "https://cdn.example/f1.jpg",
+          likesCount: 10,
+          timestamp: "2026-05-01T10:00:00.000Z",
+        },
+      ],
+    }),
+  ];
+
+  assert.throws(
+    () =>
+      buildWrappedSummary({
+        rawPosts: posts,
+        extraComments: [],
+        config: BASE_CONFIG,
+        currentFollowers: 2000,
+        selectedCommentId: "typo_nonexistent_id",
+      }),
+    /selectedCommentId/i
+  );
+});
