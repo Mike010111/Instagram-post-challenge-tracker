@@ -16,19 +16,24 @@
   --seg-track: rgba(36, 18, 34, 0.18);
   --seg-fill: #241222;
   --arrow-color: #241222;
-  --bg-page: #f46db6;
+  --bg-page: radial-gradient(circle at 20% 18%, #ff93cc 0%, #f36cb5 48%, #e452a2 100%);
+  --bg-solid: #e452a2;
   --font-main: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 /* 5-tone Stylish Pink Editorial Palette (zero electric blue) */
+html[data-theme="pink"],
 body[data-theme="pink"] {
   --bg-page: radial-gradient(circle at 20% 18%, #ff93cc 0%, #f36cb5 48%, #e452a2 100%);
+  --bg-solid: #e452a2;
   --chrome-text: #241222;
   --arrow-color: #241222;
 }
 
+html[data-theme="berry"],
 body[data-theme="berry"] {
   --bg-page: radial-gradient(circle at 80% 15%, #ef59a9 0%, #d63b8e 52%, #b52974 100%);
+  --bg-solid: #b52974;
   --chrome-text: #fff9f3;
   --chrome-pill-bg: rgba(36, 18, 34, 0.28);
   --chrome-pill-border: rgba(255, 249, 243, 0.28);
@@ -37,14 +42,18 @@ body[data-theme="berry"] {
   --arrow-color: #fff9f3;
 }
 
+html[data-theme="blush"],
 body[data-theme="blush"] {
   --bg-page: radial-gradient(circle at 30% 80%, #ffd2ea 0%, #f8a8d4 54%, #ef8ec4 100%);
+  --bg-solid: #ef8ec4;
   --chrome-text: #241222;
   --arrow-color: #241222;
 }
 
+html[data-theme="peony"],
 body[data-theme="peony"] {
   --bg-page: radial-gradient(circle at 72% 24%, #ff82c4 0%, #eb58a6 52%, #d54292 100%);
+  --bg-solid: #d54292;
   --chrome-text: #fff9f3;
   --chrome-pill-bg: rgba(36, 18, 34, 0.24);
   --chrome-pill-border: rgba(255, 249, 243, 0.26);
@@ -53,11 +62,13 @@ body[data-theme="peony"] {
   --arrow-color: #fff9f3;
 }
 
+html[data-theme="plum"],
 body[data-theme="plum"] {
   --bg-page:
     radial-gradient(60% 50% at 15% 15%, rgba(235, 88, 166, 0.34) 0%, transparent 70%),
     radial-gradient(55% 45% at 88% 85%, rgba(169, 62, 214, 0.28) 0%, transparent 70%),
     linear-gradient(145deg, #160a1d 0%, #24102b 52%, #190c21 100%);
+  --bg-solid: #190c21;
   --window-border: #241222;
   --window-shadow-border: #f593c9;
   --window-shadow-fill: rgba(245, 147, 201, 0.14);
@@ -81,18 +92,43 @@ body {
   padding: 0;
   min-height: 100%;
   height: 100%;
+  background-color: var(--bg-solid);
+  overscroll-behavior: none;
+}
+
+html {
+  background-image: var(--bg-page);
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition: background-color 0.45s ease;
 }
 
 body {
+  position: relative;
   font-family: var(--font-main);
   font-style: normal;
   color: var(--ink);
-  background: var(--bg-page);
-  transition: background 0.45s ease;
+  background-color: var(--bg-solid);
+  background-image: var(--bg-page);
+  background-repeat: no-repeat;
+  background-size: cover;
+  transition: background-color 0.45s ease;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -80px;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg-solid);
+  background-image: var(--bg-page);
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
 ::selection {

@@ -14,6 +14,14 @@
   const REEL_TARGET_VOL = 0.92;
   const FADE_IN_SEC = 1.05;
   const FADE_OUT_SEC = 0.95;
+  const THEME_COLORS = {
+    pink: "#e452a2",
+    berry: "#b52974",
+    blush: "#ef8ec4",
+    peony: "#d54292",
+    plum: "#190c21",
+  };
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasGsap = typeof window.gsap !== "undefined";
@@ -89,7 +97,8 @@
     try {
       const src = ctx.createMediaElementSource(entry.videoEl);
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.value = 0;
+      gain.gain.setValueAtTime(0, ctx.currentTime);
       src.connect(gain);
       gain.connect(ctx.destination);
       entry.gainNode = gain;
@@ -177,6 +186,8 @@
     const launchIteration = () => {
       if (mySession !== slideAudioSessionId) return;
       const now = ctx.currentTime;
+      // 30ms lookahead + gain.value = 0 BEFORE connect() prevents any 1-quantum 100%-volume burst on first play
+      const startAt = now + 0.03;
       const dur = Math.max(0.5, buffer.duration);
       const fadeIn = Math.min(FADE_IN_SEC, dur * 0.25);
       const fadeOut = Math.min(FADE_OUT_SEC, dur * 0.25);
@@ -184,16 +195,18 @@
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(SLIDE_AUDIO_TARGET_VOL, now + fadeIn);
+      gain.gain.value = 0;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.setValueAtTime(0, startAt);
+      gain.gain.linearRampToValueAtTime(SLIDE_AUDIO_TARGET_VOL, startAt + fadeIn);
 
-      const fadeOutStart = Math.max(now + fadeIn + 0.05, now + dur - fadeOut);
+      const fadeOutStart = Math.max(startAt + fadeIn + 0.05, startAt + dur - fadeOut);
       gain.gain.setValueAtTime(SLIDE_AUDIO_TARGET_VOL, fadeOutStart);
-      gain.gain.linearRampToValueAtTime(0.0001, now + dur);
+      gain.gain.linearRampToValueAtTime(0.0001, startAt + dur);
 
       src.connect(gain);
       gain.connect(ctx.destination);
-      src.start(now, 0);
+      src.start(startAt, 0);
 
       const nextDelayMs = Math.max(250, Math.round((dur - 0.14) * 1000));
       const trackObj = { slideNum, src, gain, loopTimer: null, stopTimer: null };
@@ -1581,7 +1594,11 @@
       }
     }
 
+    document.documentElement.setAttribute("data-theme", slide.theme);
     document.body.setAttribute("data-theme", slide.theme);
+    if (themeColorMeta && THEME_COLORS[slide.theme]) {
+      themeColorMeta.setAttribute("content", THEME_COLORS[slide.theme]);
+    }
     stageEl.innerHTML = windowShell(slide.chapter, slide.html, slide.bodyClass || "");
     updateChrome();
     bindSlideInteractive(slide);
