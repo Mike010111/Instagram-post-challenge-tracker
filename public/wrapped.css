@@ -111,23 +111,29 @@ body {
   background-image: var(--bg-page);
   background-repeat: no-repeat;
   background-size: cover;
-  transition: background-color 0.45s ease;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-body::before {
-  content: "";
+/* 2px edge shims let iOS 26 Safari Liquid Glass sample the exact current slide theme color cleanly */
+.safari-edge-shim {
   position: fixed;
-  inset: -80px;
-  z-index: 0;
-  pointer-events: none;
+  left: 0;
+  right: 0;
+  height: 2px;
   background-color: var(--bg-solid);
-  background-image: var(--bg-page);
-  background-repeat: no-repeat;
-  background-size: cover;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+.safari-edge-shim--top {
+  top: 0;
+}
+
+.safari-edge-shim--bottom {
+  bottom: 0;
 }
 
 ::selection {
@@ -173,6 +179,10 @@ body::before {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+}
+
+.wrapped-preloader.is-gone {
+  display: none;
 }
 
 .preloader-stack {

@@ -22,6 +22,9 @@
     plum: "#180b1f",
   };
 
+  const safariTopShim = document.getElementById("safari-top-shim");
+  const safariBottomShim = document.getElementById("safari-bottom-shim");
+
   function syncThemeSurface(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     document.body.setAttribute("data-theme", theme);
@@ -29,7 +32,9 @@
     if (solid) {
       document.documentElement.style.backgroundColor = solid;
       document.body.style.backgroundColor = solid;
-      // iOS Safari ignores in-place setAttribute on theme-color; remove & recreate to force immediate chrome repaint
+      if (safariTopShim) safariTopShim.style.backgroundColor = solid;
+      if (safariBottomShim) safariBottomShim.style.backgroundColor = solid;
+      // Recreate theme-color for iOS 15–18 Safari & Chrome while shims + root bg drive iOS 26 Liquid Glass
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
       const meta = document.createElement("meta");
       meta.name = "theme-color";
@@ -1755,12 +1760,21 @@
         new Promise((resolve) => setTimeout(resolve, 600)),
       ]);
 
+      const hidePreloaderCompletely = () => {
+        if (!preloaderEl) return;
+        preloaderEl.classList.add("is-hidden");
+        // Fully remove fixed preloader from layout tree (display: none) so iOS 26 Safari never samples its pink bg!
+        setTimeout(() => {
+          preloaderEl.classList.add("is-gone");
+        }, 380);
+      };
+
       const revealWrapped = () => {
         waitingForPreloaderEnter = false;
         renderProgressBar();
         goTo(initialIdx, true);
         if (appEl) appEl.classList.remove("is-loading");
-        if (preloaderEl) preloaderEl.classList.add("is-hidden");
+        hidePreloaderCompletely();
       };
 
       // Probe quickly (100ms cap, never blocking forever!) if browser already permits audio playback
