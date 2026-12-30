@@ -19,9 +19,24 @@
     berry: "#b52974",
     blush: "#ef8ec4",
     peony: "#d54292",
-    plum: "#190c21",
+    plum: "#180b1f",
   };
-  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+  function syncThemeSurface(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.body.setAttribute("data-theme", theme);
+    const solid = THEME_COLORS[theme];
+    if (solid) {
+      document.documentElement.style.backgroundColor = solid;
+      document.body.style.backgroundColor = solid;
+      // iOS Safari ignores in-place setAttribute on theme-color; remove & recreate to force immediate chrome repaint
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = solid;
+      document.head.appendChild(meta);
+    }
+  }
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hasGsap = typeof window.gsap !== "undefined";
@@ -1594,11 +1609,7 @@
       }
     }
 
-    document.documentElement.setAttribute("data-theme", slide.theme);
-    document.body.setAttribute("data-theme", slide.theme);
-    if (themeColorMeta && THEME_COLORS[slide.theme]) {
-      themeColorMeta.setAttribute("content", THEME_COLORS[slide.theme]);
-    }
+    syncThemeSurface(slide.theme);
     stageEl.innerHTML = windowShell(slide.chapter, slide.html, slide.bodyClass || "");
     updateChrome();
     bindSlideInteractive(slide);
