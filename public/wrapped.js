@@ -780,7 +780,7 @@
           <span class="handle-tag" data-stagger>@${esc(p.username)}</span>
           <h1 class="hero-num hero-num--cover" data-stagger>${p.year}<br />Wrapped!</h1>
           <p class="compare-note" data-stagger>
-            Итоги челленджа «${p.goalPosts}&nbsp;единиц контента». Спасибо за&nbsp;этот невероятный год, ${esc(p.ownerName)}!
+            Итоги челленджа «${p.goalPosts}&nbsp;единиц контента». Одна безумная идея спустя год...
           </p>
           <button class="start-pill interactive js-next-slide" type="button" data-stagger>
             <span>Открыть итоги</span>
@@ -904,7 +904,7 @@
           </div>
           <div class="pill-row" data-stagger>
             <span class="stat-pill">В среднем <strong>~${fmtInt(avgViewsPerReel)}</strong> просмотров на Reels</span>
-            <span class="stat-pill">В среднем <strong>~${fmtInt(t.avgLikesPerPost)}</strong> лайков на пост</span>
+            <span class="stat-pill">В среднем <strong>~${fmtInt(t.avgLikesPerPost)}</strong> лайков на публикацию</span>
           </div>
         `,
       },

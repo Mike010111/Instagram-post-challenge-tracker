@@ -101,6 +101,8 @@ test("wires full asset preloader, per-slide Web Audio crossfade, Slide 12 auto-a
     !initBlock.includes("await ctx.resume()"),
     "init() must never unconditionally await AudioContext.resume() before a user gesture"
   );
+  assert.ok(wrappedSource.includes("Одна безумная идея спустя год..."), "Slide 1 must use updated intro copy");
+  assert.ok(wrappedSource.includes("лайков на публикацию"), "Slide 6 must say 'на публикацию' instead of 'на пост'");
   assert.ok(
     html.includes('id="btn-enter-wrapped"'),
     "preloader must offer a clean start button when browser blocks pre-gesture audio so Slide 1 plays its track immediately"

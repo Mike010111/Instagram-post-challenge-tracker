@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T13:43:30.891Z",
+  "generatedAt": "2026-12-30T17:33:42.181Z",
   "profile": {
     "username": "romejkomart",
     "ownerName": "Марта",
@@ -10,22 +10,22 @@
     "headlinePosts": 300,
     "analyzedPosts": 300,
     "startFollowers": 1775,
-    "currentFollowers": 2770,
-    "followersGrowth": 995
+    "currentFollowers": 2771,
+    "followersGrowth": 996
   },
   "totals": {
-    "views": 5249676,
-    "likes": 212778,
-    "comments": 3277,
-    "avgViewsPerReel": 18040,
-    "avgLikesPerPost": 709,
-    "videoDurationSec": 4579,
-    "videoCountWithDuration": 268,
-    "reelsCount": 291,
-    "carouselsCount": 9,
+    "views": 5255908,
+    "likes": 213069,
+    "comments": 3289,
+    "avgViewsPerReel": 18124,
+    "avgLikesPerPost": 710,
+    "videoDurationSec": 4613,
+    "videoCountWithDuration": 270,
+    "reelsCount": 290,
+    "carouselsCount": 10,
     "photosCount": 0,
-    "captionWords": 5546,
-    "captionChars": 36923,
+    "captionWords": 5643,
+    "captionChars": 37599,
     "avgHoursBetweenPosts": 29
   },
   "viral": {
@@ -56,7 +56,7 @@
         "shortCode": "DhROTD4or2k",
         "url": "https://www.instagram.com/p/DhROTD4or2k/",
         "cover": "/wrapped-assets/posts/DhROTD4or2k.jpg",
-        "views": 403065
+        "views": 406233
       },
       {
         "shortCode": "DYSCQ_0ok5Y",
@@ -75,7 +75,7 @@
     "maxDayHadMillionReel": true,
     "longestVideoSec": 125,
     "shortestVideoSec": 4.5,
-    "uniquePostingDays": 146
+    "uniquePostingDays": 147
   },
   "rhythm": {
     "byMonth": [
@@ -94,7 +94,7 @@
     ],
     "peakMonthIndex": 10,
     "peakWeekday": "Вторник",
-    "peakWeekdayCount": 65,
+    "peakWeekdayCount": 61,
     "nightPostsCount": 144,
     "peakHourRange": "23:00–02:00",
     "topLocations": [
@@ -104,7 +104,7 @@
     "topHashtags": [
       {
         "tag": "танцы",
-        "count": 78
+        "count": 79
       },
       {
         "tag": "тренировки",
@@ -112,7 +112,7 @@
       },
       {
         "tag": "танцоры",
-        "count": 70
+        "count": 71
       },
       {
         "tag": "эмиграция",
@@ -130,7 +130,7 @@
     "topEmojis": [
       {
         "emoji": "😅",
-        "count": 117
+        "count": 118
       },
       {
         "emoji": "🫠",
@@ -142,7 +142,7 @@
       },
       {
         "emoji": "🥹",
-        "count": 23
+        "count": 24
       },
       {
         "emoji": "💃",
@@ -221,7 +221,7 @@
         "username": "dance_oshmyany",
         "profileUrl": "https://www.instagram.com/dance_oshmyany/",
         "avatar": "/wrapped-assets/avatars/dance_oshmyany.jpg",
-        "count": 200
+        "count": 201
       },
       {
         "username": "volalog",
